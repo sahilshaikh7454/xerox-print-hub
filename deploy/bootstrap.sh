@@ -8,7 +8,7 @@ step="Check the Ubuntu host and rerun bootstrap."
 trap 'printf "\033[31mBootstrap stopped. %s\033[0m\n" "$step" >&2' ERR
 [[ $EUID == 0 ]] || fail "Run sudo ./deploy/bootstrap.sh."
 source /etc/os-release
-[[ $ID == ubuntu && ( $VERSION_ID == 24.04 || $VERSION_ID == 22.04 ) ]] || fail "Use Ubuntu Server 24.04 or 22.04."
+[[ $ID == ubuntu && ( $VERSION_ID == 26.04 || $VERSION_ID == 24.04 || $VERSION_ID == 22.04 ) ]] || fail "Use Ubuntu Server 26.04, 24.04 or 22.04."
 mem=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
 [[ $mem -ge 1700000 ]] || fail "Use an instance with at least 2 GB of RAM."
 available=$(df -Pk /opt | awk 'NR==2 {print $4}')
