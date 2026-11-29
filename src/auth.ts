@@ -50,16 +50,18 @@ export const {handlers,auth,signIn,signOut}=NextAuth(()=>{
     if(account?.provider!=='google')return true
     if(!profile?.email || profile.email_verified!==true)return false
     const email=profile.email.toLowerCase()
-    const user=await db.user.findUnique({where:{email},include:{shop:true}})
+    const user=await db.user.findUnique({where:{googleId:account.providerAccountId},include:{shop:true}})
     if(user) return user.role==='SHOPKEEPER'&&!user.disabled&&user.googleId===account.providerAccountId&&(!user.shop||!['INACTIVE','SUSPENDED'].includes(shopStatus(user.shop)))
     const config=await platform()
     if(!config.signupOpen||config.maintenance)return false
-    await db.user.create({data:{name:(profile.name??email.split('@')[0]).slice(0,80),email,googleId:account.providerAccountId,emailVerifiedAt:new Date()}})
-    return true
+    const inserted=await db.user.createMany({skipDuplicates:true,data:{name:(profile.name??email.split('@')[0]).slice(0,80),email,googleId:account.providerAccountId,emailVerifiedAt:new Date()}})
+    if(inserted.count)return true
+    const existing=await db.user.findUnique({where:{googleId:account.providerAccountId},include:{shop:true}})
+    return Boolean(existing && existing.role==='SHOPKEEPER' && !existing.disabled && (!existing.shop||!['INACTIVE','SUSPENDED'].includes(shopStatus(existing.shop))))
    },
    async jwt({token,user,account}){
-    if(account?.provider==='google' && user?.email) {
-     const local=await db.user.findUnique({where:{email:user.email.toLowerCase()}})
+    if(account?.provider==='google') {
+     const local=await db.user.findUnique({where:{googleId:account.providerAccountId}})
      if(!local)return null
      return {...token,sub:local.id,role:local.role,version:local.sessionVersion}
     }
