@@ -1,0 +1,76 @@
+{
+  "name": "xerox-print-hub",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build --webpack",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "seed": "tsx prisma/seed.ts",
+    "worker": "tsx worker/entry.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1179.0",
+    "@aws-sdk/lib-storage": "3.1179.0",
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/noto-sans-devanagari": "5.3.0",
+    "@napi-rs/canvas": "1.2.1",
+    "@prisma/client": "6.19.3",
+    "@tailwindcss/postcss": "4.3.5",
+    "bcryptjs": "3.0.3",
+    "busboy": "1.6.0",
+    "dotenv": "18.0.10",
+    "file-type": "22.3.0",
+    "lucide-react": "1.84.0",
+    "motion": "14.14.0",
+    "next": "16.4.6",
+    "next-auth": "5.0.0-beta.32",
+    "next-intl": "4.16.2",
+    "nodemailer": "10.6.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "prisma": "6.19.3",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "3.11.3",
+    "sharp": "0.35.6",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/busboy": "1.5.5",
+    "@types/node": "26.6.11",
+    "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.23.1",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/yauzl": "3.4.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "deepmerge-ts": "8.0.2",
+    "effect": "3.22.5",
+    "next-auth": {
+      "nodemailer": "10.6.1"
+    },
+    "@auth/core": {
+      "nodemailer": "10.6.1"
+    }
+  }
+}

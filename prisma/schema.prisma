@@ -1,0 +1,260 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  SUPER_ADMIN
+  SHOPKEEPER
+}
+enum ShopStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+enum OrderStatus {
+  RECEIVED
+  PRINTING
+  READY
+  COLLECTED
+  CANCELLED
+}
+enum FileStatus {
+  PROCESSING
+  READY
+  CONVERSION_FAILED
+}
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  DONE
+  FAILED
+}
+model User {
+  id             String @id @default(cuid())
+  name           String
+  email          String @unique
+  passwordHash   String?
+  googleId       String? @unique
+  role           Role @default(SHOPKEEPER)
+  phone          String?
+  emailVerifiedAt DateTime?
+  failedLogins   Int @default(0)
+  lockedUntil    DateTime?
+  sessionVersion Int @default(0)
+  disabled       Boolean @default(false)
+  createdAt      DateTime @default(now())
+  shop           Shop?
+  resetTokens    AccountToken[]
+  accounts       Account[]
+  sessions       Session[]
+}
+model Account {
+  id String @id @default(cuid())
+  userId String
+  provider String
+  type String
+  providerAccountId String
+  refresh_token String?
+  access_token String?
+  expires_at Int?
+  token_type String?
+  scope String?
+  id_token String?
+  session_state String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([provider, providerAccountId])
+}
+model Session {
+  sessionToken String @id
+  userId String
+  expires DateTime
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+model AccountToken {
+  hash      String @id
+  userId    String
+  purpose   String
+  expiresAt DateTime
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+  @@index([userId, purpose])
+}
+model Shop {
+  id           String @id @default(cuid())
+  ownerId      String @unique
+  owner        User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name         String
+  slug         String @unique
+  logoKey      String?
+  address      String?
+  phone        String?
+  greeting     String?
+  status       ShopStatus @default(PENDING)
+  statusReason String?
+  validUntil   DateTime?
+  isOpen       Boolean @default(true)
+  upiId        String?
+  settings     Json @default("{}")
+  deletedAt    DateTime?
+  createdAt    DateTime @default(now())
+  orders       Order[]
+  uploads      Upload[]
+  prices       PriceRule[]
+  addons       ShopAddon[]
+  counters     ShopCounter[]
+  notes        ShopNote[]
+  @@index([status, validUntil])
+  @@index([createdAt])
+}
+model PriceRule {
+  shopId   String
+  paper    String
+  color    String
+  sides    String
+  paise    Int
+  shop     Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@id([shopId, paper, color, sides])
+}
+model ShopAddon {
+  id     String @id @default(cuid())
+  shopId String
+  name   String
+  paise  Int
+  shop   Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@index([shopId])
+}
+model ShopCounter {
+  shopId String
+  day    String
+  seq    Int
+  shop   Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@id([shopId, day])
+}
+model ShopNote {
+  id        String @id @default(cuid())
+  shopId    String
+  author    String
+  text      String
+  createdAt DateTime @default(now())
+  shop      Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@index([shopId, createdAt])
+}
+model Order {
+  id              String @id @default(cuid())
+  shopId          String
+  shop            Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  code            String
+  day             String
+  dailySeq        Int
+  trackingToken   String @unique
+  customerName    String
+  customerPhone   String?
+  status          OrderStatus @default(RECEIVED)
+  paymentMethod   String?
+  paidAt          DateTime?
+  totalPages      Int
+  colorPages      Int
+  amount          Int
+  addons          Json @default("[]")
+  cancelReason    String?
+  createdAt       DateTime @default(now())
+  readyAt         DateTime?
+  completedAt     DateTime?
+  purgeAfter      DateTime
+  filesPurgedAt   DateTime?
+  files           Upload[]
+  events          OrderEvent[]
+  @@unique([shopId, day, dailySeq])
+  @@index([shopId, status, createdAt])
+  @@index([shopId, createdAt])
+  @@index([createdAt])
+  @@index([purgeAfter, filesPurgedAt])
+}
+model OrderEvent {
+  id        BigInt @id @default(autoincrement())
+  orderId   String
+  shopId    String
+  label     String
+  createdAt DateTime @default(now())
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@index([shopId, id])
+  @@index([orderId, id])
+}
+model Upload {
+  id           String @id
+  shopId       String
+  shop         Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orderId      String?
+  order        Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  batchHash    String?
+  originalName String
+  storageKey   String?
+  convertedKey String?
+  mime         String
+  size         Int
+  pages        Int?
+  options      Json @default("{}")
+  status       FileStatus @default(PROCESSING)
+  error        String?
+  createdAt    DateTime @default(now())
+  conversion   Job?
+  @@index([shopId, batchHash, orderId])
+  @@index([orderId])
+  @@index([createdAt])
+}
+model Job {
+  id         String @id @default(cuid())
+  uploadId   String @unique
+  upload     Upload @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+  status     JobStatus @default(QUEUED)
+  attempts   Int @default(0)
+  runAfter   DateTime @default(now())
+  lockedAt   DateTime?
+  lease      String?
+  @@index([status, runAfter])
+}
+model JobRun {
+  id         String @id @default(cuid())
+  name       String
+  ok         Boolean
+  detail     String?
+  finishedAt DateTime @default(now())
+  @@index([name, finishedAt])
+}
+model WorkerHeartbeat {
+  id String @id
+  updatedAt DateTime @updatedAt
+}
+model PlatformSetting {
+  key   String @id
+  value Json
+}
+model Announcement {
+  id        String @id @default(cuid())
+  message   String
+  shopIds   String[]
+  createdAt DateTime @default(now())
+}
+model AuditLog {
+  id        String @id @default(cuid())
+  actorId   String
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  ip        String?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([entity, entityId, createdAt])
+}
+model RateLimit {
+  key       String @id
+  count     Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}
