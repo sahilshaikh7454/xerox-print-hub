@@ -10,12 +10,44 @@ trap 'printf "\033[31mBootstrap stopped. %s\033[0m\n" "$step" >&2' ERR
 source /etc/os-release
 [[ $ID == ubuntu && ( $VERSION_ID == 26.04 || $VERSION_ID == 24.04 || $VERSION_ID == 22.04 ) ]] || fail "Use Ubuntu Server 26.04, 24.04 or 22.04."
 mem=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-[[ $mem -ge 1700000 ]] || fail "Use an instance with at least 2 GB of RAM."
+[[ $mem -ge 786432 ]] || fail "Use a t3.micro or larger instance."
 available=$(df -Pk /opt | awk 'NR==2 {print $4}')
 [[ $available -ge 12582912 ]] || fail "Free at least 12 GB on the /opt volume before deployment."
 curl -fsS --max-time 12 https://download.docker.com/linux/ubuntu/gpg -o /dev/null || fail "Allow outbound HTTPS and check DNS resolution."
 
-step="Fix apt or allow outbound HTTPS to Docker’s repository."
+step="Check available disk space and the host swap configuration."
+swap=/swapfile-printhub
+swap_kib=$(awk '/SwapTotal/ {print $2}' /proc/meminfo)
+if (( mem < 1700000 && swap_kib < 4190000 )); then
+  size=4G
+  swap=/swapfile-printhub-micro
+elif (( swap_kib == 0 )); then
+  size=2G
+  if (( mem < 2000000 )); then size=4G; fi
+else
+  size=""
+fi
+if [[ -n $size ]]; then
+  if [[ ! -f $swap ]]; then
+    root_free=$(df -Pk / | awk 'NR==2 {print $4}')
+    required=$(( ${size%G} * 1048576 ))
+    if [[ $(stat -c %d /) == "$(stat -c %d /opt)" ]]; then required=$((required + 12582912)); fi
+    (( root_free >= required )) || fail "Free space for ${size} swap on / and 12 GiB for deployment on /opt."
+    (umask 077; fallocate -l "$size" "$swap")
+  fi
+  if ! swapon --noheadings --show=NAME | grep -Fx "$swap" >/dev/null; then
+    chmod 600 "$swap"
+    mkswap "$swap" >/dev/null
+    swapon "$swap"
+  fi
+  grep -qF "$swap" /etc/fstab || printf '%s none swap sw 0 0\n' "$swap" >>/etc/fstab
+fi
+swappiness=10
+if (( mem < 1700000 )); then swappiness=60; fi
+printf 'vm.swappiness=%s\n' "$swappiness" >/etc/sysctl.d/70-printhub.conf
+sysctl -p /etc/sysctl.d/70-printhub.conf >/dev/null
+
+step="Fix apt or allow outbound HTTPS to Dockerâ€™s repository."
 info "Installing host packages and Docker Engine"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -28,16 +60,6 @@ apt-get update -qq
 apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 systemctl enable --now docker
 
-step="Check available disk space and the host swap configuration."
-if ! swapon --show=NAME --noheadings | grep -q .; then
-  swap=/swapfile-printhub; size=2G
-  if [[ $mem -lt 2000000 ]]; then size=4G; fi
-  if [[ ! -f $swap ]]; then fallocate -l "$size" "$swap"; chmod 600 "$swap"; mkswap "$swap" >/dev/null; fi
-  swapon "$swap"
-  grep -qF "$swap" /etc/fstab || printf '%s none swap sw 0 0\n' "$swap" >>/etc/fstab
-fi
-printf 'vm.swappiness=10\n' >/etc/sysctl.d/70-printhub.conf
-sysctl -p /etc/sysctl.d/70-printhub.conf >/dev/null
 timedatectl set-timezone Asia/Kolkata
 systemctl enable --now chrony
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' >/etc/apt/apt.conf.d/20auto-upgrades

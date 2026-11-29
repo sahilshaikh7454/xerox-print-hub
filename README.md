@@ -13,7 +13,7 @@ A multi-tenant print queue for local print shops. Shopkeepers share a QR poster 
 
 ## EC2 quickstart
 
-1. Launch Ubuntu Server 24.04 LTS in Mumbai (`ap-south-1`). A `t3.medium` with 40 GB gp3 is the recommended x86_64 host. The minimum is 2 GB RAM with swap. Arm64 hosts require arm64 Ubuntu and compatible instance types.
+1. Launch Ubuntu Server 24.04 LTS in Mumbai (`ap-south-1`). A `t3.medium` with 40 GB gp3 is the recommended x86_64 host. For light use on a t3.micro, bootstrap provisions 4 GiB swap before package installation. On a fresh single-volume host, allow at least 16 GiB free before bootstrap. Builds and document conversions can be slow. Arm64 hosts require arm64 Ubuntu and compatible instance types.
 2. Configure the security group with TCP 80 and 443 reachable from customers. Limit TCP 22 to your public IP. UDP 443 is optional for HTTP/3. Attach an Elastic IP and require IMDSv2.
 3. Create DNS A records for the apex domain and `www`, both pointing to the Elastic IP. Remove conflicting AAAA records for this IPv4 setup.
 4. SSH into the server, clone this repository, and enter it. Run `sudo ./deploy/bootstrap.sh`. Supply the public hostname and the administrator email. The script installs Docker, prepares persistent data, provisions HTTPS, runs the smoke checks and displays the initial password once.
@@ -50,22 +50,22 @@ For single-click printing on a dedicated Chrome workstation, set the desired def
 | Return to the previous image | `sudo ./deploy/rollback.sh` |
 | Restore the previous pre-update database too | `sudo ./deploy/rollback.sh --restore-db` |
 | Create a verified database backup | `sudo ./deploy/backup.sh` |
-| Drill a restore in an isolated scratch database | `sudo ./deploy/restore.sh --check /path/to/printhub-….dump` |
-| Restore a database on a prepared host | `sudo ./deploy/restore.sh /path/to/printhub-….dump` |
+| Drill a restore in an isolated scratch database | `sudo ./deploy/restore.sh --check /path/to/printhub-â€¦.dump` |
+| Restore a database on a prepared host | `sudo ./deploy/restore.sh /path/to/printhub-â€¦.dump` |
 | Reset an administrator password | `sudo ./deploy/cli.sh reset-admin-password admin@example.com` |
 | Clean up expired files | `sudo ./deploy/cli.sh purge-files` |
 | Run end-to-end HTTP and database checks | `sudo ./deploy/smoke-test.sh https://DOMAIN` |
 
 The updater builds while the previous release is serving and uses a maintenance page while writers are paused. It pauses writers, takes a pre-migration snapshot, applies migrations and checks readiness. A failed release restarts the previous image and restores its snapshot if migration started. The pause targets 30 seconds for a small, healthy database. Time to drain work, dump and apply migrations determines actual downtime. A database rollback overwrites changes made after that snapshot. Keep Compose console output available during an update. If both update and recovery fail, restore services before removing the maintenance marker at `/opt/printhub/data/ops/offline`.
 
-Scheduled database dumps keep 14 distinct daily and eight distinct weekly snapshots, with overlap when a file satisfies both. Routine dumps omit temporary documents, document placement records, reset tokens and rate-limit rows. Restore reconciles orders with the empty document store and invalidates existing sessions. Pre-update rollback snapshots retain metadata for files still on the same disk. Use the restore check before a disaster drill. To drill on another host, bootstrap a fresh host at a separate test hostname, copy one routine backup to it, restore it and confirm the order metadata is available. If the source admin email differs, set the destination’s ADMIN_EMAIL to an administrator present in the dump.
+Scheduled database dumps keep 14 distinct daily and eight distinct weekly snapshots, with overlap when a file satisfies both. Routine dumps omit temporary documents, document placement records, reset tokens and rate-limit rows. Restore reconciles orders with the empty document store and invalidates existing sessions. Pre-update rollback snapshots retain metadata for files still on the same disk. Use the restore check before a disaster drill. To drill on another host, bootstrap a fresh host at a separate test hostname, copy one routine backup to it, restore it and confirm the order metadata is available. If the source admin email differs, set the destinationâ€™s ADMIN_EMAIL to an administrator present in the dump.
 
 For reboot verification, create a test shop and order, run `sudo reboot`, wait for SSH and then run `sudo ./deploy/status.sh` and `sudo ./deploy/smoke-test.sh`. Check that the previously created test order and its document survived. Record the elapsed time from reboot to the first successful public and deep health checks.
 
 ### Monitoring and monthly maintenance
 
 - Configure an UptimeRobot HTTPS monitor for `https://DOMAIN/api/health`. Keep the deep health endpoint secret or use signed-in admin access.
-- Set a CloudWatch EC2 alarm for `StatusCheckFailed` and an instance-type-appropriate `CPUCreditBalance` alarm on burstable machines. Install and configure the CloudWatch agent with the host’s IAM role to publish disk usage on the filesystem that contains `/opt/printhub/data`. Alarm at 80% used. [EC2 monitoring](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring_ec2.html) and [CloudWatch agent](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html).
+- Set a CloudWatch EC2 alarm for `StatusCheckFailed` and an instance-type-appropriate `CPUCreditBalance` alarm on burstable machines. Install and configure the CloudWatch agent with the hostâ€™s IAM role to publish disk usage on the filesystem that contains `/opt/printhub/data`. Alarm at 80% used. [EC2 monitoring](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring_ec2.html) and [CloudWatch agent](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html).
 - Monthly, review unattended security upgrades, test a backup restore, check disk capacity and certificate expiry, review recent conversion failures and remove obsolete rollback snapshots after confirming a newer backup.
 - EC2, EBS, public IPv4 and transfer charges depend on the region, instance type and usage. [AWS Pricing Calculator](https://calculator.aws/).
 
@@ -89,6 +89,6 @@ For reboot verification, create a test shop and order, run `sudo reboot`, wait f
 - **Xerox Print Hub** is the working brand. The application uses the origin configured as `APP_URL`. Production links use a domain supplied during bootstrap.
 - Print charges are per printed side after n-up layout, multiplied by copies. Duplex rates may differ. The minimum applies before add-ons. The daily counter and operating hours use Asia/Kolkata.
 - Customers complete file preparation before submitting the order so Office page counts and prices can be confirmed. The current conversion limit is 500 pages per source file.
-- Stored documents are private. A signed file link also requires the owning shop’s active session. The customer’s tracking link grants access to status and payment instructions.
+- Stored documents are private. A signed file link also requires the owning shopâ€™s active session. The customerâ€™s tracking link grants access to status and payment instructions.
 - Off-box backup copies are optional. Routine database backups omit document blobs. EBS snapshots can capture files present on the bound volume at snapshot time and should be treated accordingly.
 - The operations suite targets Ubuntu with Docker Engine and a public HTTPS origin. Run the live-domain, reboot and restore drills on an EC2 host before accepting real customer documents.
