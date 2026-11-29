@@ -107,9 +107,6 @@ async function run(){
   expect((await PDFDocument.load(await print.arrayBuffer())).getPageCount()===2,'The merged print-ready PDF must contain two pages.')
   for(const status of ['PRINTING','READY','COLLECTED'])await shopA.json('/api/orders/'+order.id,{action:'status',status},'PATCH')
   pass('Temporary shop, PDF and PNG order, live queue under three seconds, printing and collection')
-  const office=await upload('letter.docx',fixture.docx)
-  await awaitReady([office],105)
-  pass('LibreOffice DOCX conversion')
   await temporaryShop(other,shopB)
   const {url}=await shopA.json('/api/file-link/'+ids[0])
   expect((await shopA.fetch(url)).ok,'Owner could not access a valid signed document.')
@@ -132,6 +129,9 @@ async function run(){
    expect(!exists,'Cleanup left a document object in storage.')
   }
   pass('Retention job removed the document blobs')
+  const office=await upload('letter.docx',fixture.docx)
+  await awaitReady([office],105)
+  pass('LibreOffice DOCX conversion')
  }finally{streamer.abort()}
 }
 async function cleanup(){

@@ -12,30 +12,34 @@ type QueueOrder={id:string;code:string;status:(typeof states)[number];customerNa
 export function Queue({initial,hi,sound,desktop,slug}:{initial:QueueOrder[];hi:boolean;sound:boolean;desktop:boolean;slug:string}){
  const t=(en:string,hindi:string)=>hi?hindi:en
  const [orders,setOrders]=useState(initial),[active,setActive]=useState<(typeof states)[number]>('RECEIVED'),[live,setLive]=useState(false),[selected,setSelected]=useState<string|null>(null),[notice,setNotice]=useState(''),[muted,setMuted]=useState(true),[unread,setUnread]=useState(0),[desktopEnabled,setDesktopEnabled]=useState(false)
- const known=useRef(new Set(initial.map(order=>order.id))),audio=useRef<AudioContext|null>(null),dialog=useRef<HTMLDialogElement>(null),fetching=useRef(false),queued=useRef(false)
+ const known=useRef(new Set(initial.map(order=>order.id))),audio=useRef<AudioContext|null>(null),dialog=useRef<HTMLDialogElement>(null),fetching=useRef(false),queued=useRef<boolean|null>(null)
  const preferences=useRef({muted,desktopEnabled})
  const reduce=useReducedMotion()
  useEffect(()=>{preferences.current={muted,desktopEnabled}},[muted,desktopEnabled])
  const refresh=useCallback(async(announce=false)=>{
-  if(fetching.current){queued.current=queued.current||announce;return}
+  if(fetching.current){queued.current=Boolean(queued.current||announce);return}
   fetching.current=true
   try{
-   const items=await api<QueueOrder[]>('/api/shop/queue')
-   const fresh=items.filter(item=>item.status==='RECEIVED'&&!known.current.has(item.id))
-   for(const item of items)known.current.add(item.id)
-   if(announce&&fresh.length){
-    setUnread(n=>n+fresh.length)
-    const audioContext=audio.current
-    if(!preferences.current.muted&&audioContext?.state==='running'){
-     const tone=audioContext.createOscillator(), volume=audioContext.createGain()
-     tone.type='sine';tone.frequency.setValueAtTime(740,audioContext.currentTime)
-     volume.gain.setValueAtTime(.16,audioContext.currentTime);volume.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+.34)
-     tone.connect(volume);volume.connect(audioContext.destination);tone.start();tone.stop(audioContext.currentTime+.34)
+   do{
+    queued.current=null
+    const items=await api<QueueOrder[]>('/api/shop/queue')
+    const fresh=items.filter(item=>item.status==='RECEIVED'&&!known.current.has(item.id))
+    for(const item of items)known.current.add(item.id)
+    if(announce&&fresh.length){
+     setUnread(n=>n+fresh.length)
+     const audioContext=audio.current
+     if(!preferences.current.muted&&audioContext?.state==='running'){
+      const tone=audioContext.createOscillator(), volume=audioContext.createGain()
+      tone.type='sine';tone.frequency.setValueAtTime(740,audioContext.currentTime)
+      volume.gain.setValueAtTime(.16,audioContext.currentTime);volume.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+.34)
+      tone.connect(volume);volume.connect(audioContext.destination);tone.start();tone.stop(audioContext.currentTime+.34)
+     }
+     if(preferences.current.desktopEnabled&&'Notification' in window&&Notification.permission==='granted')new Notification('New print order',{body:fresh.map(item=>item.code).join(', '),tag:'print-order'})
     }
-    if(preferences.current.desktopEnabled&&'Notification' in window&&Notification.permission==='granted')new Notification('New print order',{body:fresh.map(item=>item.code).join(', '),tag:'print-order'})
-   }
-   setOrders(items)
-  }catch(error){if((error as Error).message.includes('Sign in'))location.reload()}finally{fetching.current=false;if(queued.current){queued.current=false;queueMicrotask(()=>void refresh(true))}}
+    setOrders(items)
+    announce=queued.current===true
+   }while(queued.current!==null)
+  }catch(error){if((error as Error).message.includes('Sign in'))location.reload()}finally{fetching.current=false}
  },[])
  useEffect(()=>{
   let closed=false

@@ -5,6 +5,9 @@ const config: NextConfig = {
   output: 'standalone',
   agentRules: false,
   poweredByHeader: false,
+  outputFileTracingExcludes: {
+    '/*': ['./.git/**/*', './.scratch/**/*', './test-results/**/*', './playwright-report/**/*'],
+  },
   serverExternalPackages: ['@prisma/client', 'pg', 'sharp', 'pino', 'pdfjs-dist'],
   turbopack: {root: resolve(process.cwd())},
   experimental: {cpus: 1, webpackMemoryOptimizations: true},

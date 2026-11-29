@@ -16,7 +16,8 @@ http://:2018 {
 	redir https://{$DOMAIN}{uri} permanent
 }
 {$DOMAIN} {
-	encode zstd gzip
+	@compressible not path /api/shop/stream /api/track/*/stream
+	encode @compressible zstd gzip
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 10MiB
@@ -24,7 +25,7 @@ http://:2018 {
 		}
 		format json
 	}
-	@sensitive path /api/* */track/* /reset-password /verify-email
+	@sensitive path_regexp sensitive ^/(?:api(?:/|$)|[^/]+/track(?:/|$)|reset-password(?:/|$)|verify-email(?:/|$))
 	log_skip @sensitive
 	@unframed not path /api/file/* /api/print/*
 	header {

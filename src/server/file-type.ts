@@ -1,4 +1,4 @@
-import {readFile,open} from 'node:fs/promises'
+import {open} from 'node:fs/promises'
 import {fileTypeFromFile} from 'file-type'
 import {open as zipOpen} from 'yauzl'
 import type {Entry} from 'yauzl'
@@ -34,13 +34,17 @@ async function officeZip(path:string){
  }))
 }
 async function legacyOffice(path:string) {
- const buffer=await readFile(path)
- if(buffer.length<512||!buffer.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex')))return
- const directory=new Set<string>()
- for(let position=512;position+128<=buffer.length;position+=128){
-  const bytes=buffer.readUInt16LE(position+64), type=buffer[position+66]
-  if(type===2&&bytes>=4&&bytes<=64&&bytes%2===0&&buffer.readUInt16LE(position+bytes-2)===0)directory.add(buffer.toString('utf16le',position,position+bytes-2))
- }
+ const file=await open(path,'r'),buffer=Buffer.alloc(65536),directory=new Set<string>()
+ try{
+  for(let offset=512;;offset+=buffer.length){
+   const {bytesRead}=await file.read(buffer,0,buffer.length,offset)
+   for(let position=0;position+128<=bytesRead;position+=128){
+    const bytes=buffer.readUInt16LE(position+64),type=buffer[position+66]
+    if((type===1||type===2)&&bytes>=4&&bytes<=64&&bytes%2===0&&buffer.readUInt16LE(position+bytes-2)===0)directory.add(buffer.toString('utf16le',position,position+bytes-2))
+   }
+   if(bytesRead<buffer.length)break
+  }
+ }finally{await file.close()}
  if([...directory].some(s=>/^(VBA|_VBA_PROJECT|EncryptedPackage|Package|Ole10Native)$/i.test(s)))return
  if(directory.has('WordDocument')) return 'doc'
  if(directory.has('PowerPoint Document')) return 'ppt'

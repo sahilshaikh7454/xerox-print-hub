@@ -38,13 +38,15 @@ export async function stage(request:Request){
   if(!limits.types.includes(kind))throw new Problem(415,'This shop does not accept that file type.')
   if(env().CLAMSCAN_PATH){try{await exec(env().CLAMSCAN_PATH,['--no-summary',file.path],{timeout:20000,maxBuffer:4096})}catch{throw new Problem(422,'The file did not pass scanning. Try exporting a new copy.')}}
   const mime=mimeByType[kind]
+  const extension=new RegExp(kind==='jpg'?'\\.jpe?g$':'\\.'+kind+'$','i')
+  const originalName=extension.test(file.filename)?file.filename:file.filename.replace(/[.][^.]{1,12}$/, '').slice(0,145)+'.'+kind
   await storage().put(key,file.path,mime);saved=true
   const response=await db.$transaction(async tx=>{
    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${shop.id+batchHash},0))`
    const existing=await tx.upload.findFirst({where:{id:input.id,shopId:shop.id,batchHash,orderId:null},select})
    if(existing)return {file:existing,reused:true}
    if(await tx.upload.count({where:{shopId:shop.id,batchHash,orderId:null}})>=env().MAX_FILES_PER_ORDER)throw new Problem(400,'This order already has the maximum number of files.')
-   const result=await tx.upload.create({data:{id:input.id,shopId:shop.id,batchHash,storageKey:key,originalName:file.filename,mime,size:file.size,conversion:{create:{}}},select})
+   const result=await tx.upload.create({data:{id:input.id,shopId:shop.id,batchHash,storageKey:key,originalName,mime,size:file.size,conversion:{create:{}}},select})
    return {file:result,reused:false}
   })
   if(response.reused)await storage().remove(key)

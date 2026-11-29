@@ -18,6 +18,7 @@ test.afterAll(async()=>{
 })
 async function signin(page:Page,email:string,password:string,admin=false){
  await page.goto(admin?'/login?role=admin':'/login')
+ if(new URL(page.url()).pathname===(admin?'/admin':'/dashboard'))return
  const form=page.locator('form')
  await form.getByLabel(admin?'Email address':'Email or shop link').fill(email)
  await form.getByLabel('Password',{exact:true}).fill(password)
