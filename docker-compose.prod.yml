@@ -1,0 +1,124 @@
+name: printhub
+x-log: &rotated
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+x-runtime: &runtime
+  image: printhub/app:${DEPLOY_TAG:-current}
+  env_file: .env
+  environment:
+    UPLOAD_DIR: /data/uploads
+    BACKUP_DIR: /data/backups
+    TRUST_PROXY: "true"
+    CERTIFICATE_HOST: caddy
+    TZ: Asia/Kolkata
+  restart: unless-stopped
+  init: true
+  logging: *rotated
+  security_opt: ["no-new-privileges:true"]
+  networks: [backplane]
+  depends_on:
+    db:
+      condition: service_healthy
+  volumes:
+    - ${DATA_ROOT:-/opt/printhub/data}/uploads:/data/uploads
+    - ${DATA_ROOT:-/opt/printhub/data}/backups:/data/backups
+  tmpfs:
+    - /tmp:size=128m,mode=1777
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *rotated
+    networks: [backplane]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN with deploy/bootstrap.sh}
+      WWW_DOMAIN: ${WWW_DOMAIN:?Set WWW_DOMAIN with deploy/bootstrap.sh}
+      MAX_REQUEST_BYTES: ${MAX_REQUEST_BYTES:-26279936}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile.tmpl:/etc/caddy/Caddyfile:ro
+      - ./deploy/maintenance.html:/srv/maintenance.html:ro
+      - ${DATA_ROOT:-/opt/printhub/data}/caddy/data:/data
+      - ${DATA_ROOT:-/opt/printhub/data}/caddy/config:/config
+      - ${DATA_ROOT:-/opt/printhub/data}/caddy/logs:/var/log/caddy
+      - ${DATA_ROOT:-/opt/printhub/data}/ops:/ops:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "-", "http://127.0.0.1:2018/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      app:
+        condition: service_healthy
+  app:
+    <<: *runtime
+    build:
+      context: .
+    command: ["server"]
+    mem_limit: 768m
+    stop_grace_period: 70s
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+      start_period: 35s
+  worker:
+    <<: *runtime
+    command: ["worker"]
+    mem_limit: 768m
+    stop_grace_period: 110s
+    healthcheck:
+      test: ["CMD", "node", "--import", "tsx", "deploy/ops.ts", "worker-health"]
+      interval: 15s
+      timeout: 8s
+      retries: 4
+      start_period: 30s
+    depends_on:
+      app:
+        condition: service_healthy
+  scheduler:
+    <<: *runtime
+    command: ["scheduler"]
+    mem_limit: 192m
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD", "node", "--import", "tsx", "deploy/ops.ts", "scheduler-health"]
+      interval: 30s
+      timeout: 8s
+      retries: 4
+      start_period: 30s
+    depends_on:
+      app:
+        condition: service_healthy
+  db:
+    image: postgres:16.16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *rotated
+    networks: [backplane]
+    environment:
+      POSTGRES_USER: printhub
+      POSTGRES_DB: printhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run deploy/bootstrap.sh first}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: Asia/Kolkata
+    command: ["postgres", "-c", "config_file=/etc/postgresql/printhub.conf"]
+    volumes:
+      - ${DATA_ROOT:-/opt/printhub/data}/pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres.conf.tmpl:/etc/postgresql/printhub.conf:ro
+    shm_size: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U printhub -d printhub"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+networks:
+  backplane:
+    driver: bridge

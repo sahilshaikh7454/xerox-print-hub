@@ -1,0 +1,14 @@
+.git
+.next
+node_modules
+.env
+.env.*
+!.env.example
+.scratch
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+README.md
+CHANGELOG.md
+AGENTS.md

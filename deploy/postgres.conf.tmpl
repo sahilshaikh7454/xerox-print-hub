@@ -1,0 +1,13 @@
+listen_addresses = '*'
+max_connections = 40
+shared_buffers = 128MB
+effective_cache_size = 256MB
+work_mem = 3MB
+maintenance_work_mem = 48MB
+statement_timeout = 45s
+idle_in_transaction_session_timeout = 30s
+timezone = 'UTC'
+log_timezone = 'UTC'
+password_encryption = 'scram-sha-256'
+log_min_error_statement = panic
+log_statement = 'none'

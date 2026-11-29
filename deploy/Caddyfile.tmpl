@@ -1,0 +1,92 @@
+{
+	admin off
+	servers {
+		timeouts {
+			read_body 3m
+			read_header 15s
+			idle 90s
+		}
+	}
+}
+http://:2018 {
+	bind 127.0.0.1
+	respond /health "ok" 200
+}
+{$WWW_DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+{$DOMAIN} {
+	encode zstd gzip
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+	@sensitive path /api/* */track/* /reset-password /verify-email
+	log_skip @sensitive
+	@unframed not path /api/file/* /api/print/*
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+	header @unframed X-Frame-Options "DENY"
+	@uploads path /api/upload /api/shop/logo
+	request_body @uploads {
+		max_size {$MAX_REQUEST_BYTES}
+	}
+	@deploying {
+		not path /api/health /api/health/deep
+		file {
+			root /ops
+			try_files /offline
+		}
+	}
+	handle @deploying {
+		root * /srv
+		rewrite * /maintenance.html
+		file_server {
+			status 503
+		}
+	}
+	@stream path /api/shop/stream /api/track/*/stream
+	handle @stream {
+		reverse_proxy app:3000 {
+			flush_interval -1
+			stream_timeout 31m
+		}
+	}
+	handle {
+		reverse_proxy app:3000 {
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 3m
+			}
+			@unready status 502 503
+			handle_response @unready {
+				root * /srv
+				rewrite * /maintenance.html
+				file_server {
+					status 503
+				}
+			}
+		}
+	}
+	handle_errors {
+		@offline expression {err.status_code} == 502 || {err.status_code} == 503
+		handle @offline {
+			root * /srv
+			rewrite * /maintenance.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}" {err.status_code}
+		}
+	}
+}

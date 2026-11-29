@@ -1,0 +1,15 @@
+[Unit]
+Description=Xerox Print Hub Compose stack
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/docker compose --env-file .env -f docker-compose.prod.yml up -d --no-build
+TimeoutStartSec=150
+
+[Install]
+WantedBy=multi-user.target
