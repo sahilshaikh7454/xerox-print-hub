@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl gnupg tzda
   && install -d /etc/apt/keyrings \
   && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /etc/apt/keyrings/postgresql.asc \
   && echo 'deb [signed-by=/etc/apt/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main' >/etc/apt/sources.list.d/postgresql.list \
-  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-core fonts-liberation fonts-carlito fonts-crosextra-caladea \
+  && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-core fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea \
   && apt-get purge -y --auto-remove gnupg && rm -rf /var/lib/apt/lists/*
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
