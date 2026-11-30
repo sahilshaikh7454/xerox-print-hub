@@ -16,13 +16,11 @@ import {mailEnabled} from './account'
 import {tasks,recordRun} from './maintenance'
 
 export async function deepHealth(){
- const [database,writable,heartbeat]=await Promise.all([
+ const [database,writable]=await Promise.all([
   db.$queryRaw`SELECT 1`.then(()=>true,()=>false),
   (async()=>{const path=join(await temporaryDir(),'.health-'+randomUUID());await writeFile(path,'ok',{flag:'wx',mode:0o600});await rm(path);return true})().catch(()=>false),
-  db.workerHeartbeat.findUnique({where:{id:'worker'}}).catch(()=>null),
  ])
- const worker=Boolean(heartbeat&&Date.now()-heartbeat.updatedAt.getTime()<45000)
- return {ok:database&&writable&&worker,database,writable,worker}
+ return {ok:database&&writable,database,writable}
 }
 async function certificate(){
  const url=new URL(env().APP_URL)
@@ -38,15 +36,14 @@ async function certificate(){
 export async function systemHealth(){
  await adminAccess()
  const e=env()
- const [deep,drive,queue,failures,latest,runs,metrics,expires]=await Promise.all([
-  deepHealth(),disk(),db.job.count({where:{status:{in:['QUEUED','PROCESSING']}}}),
-  db.upload.count({where:{status:'CONVERSION_FAILED',createdAt:{gte:new Date(Date.now()-86400000)}}}),
+ const [deep,drive,latest,runs,metrics,expires]=await Promise.all([
+  deepHealth(),disk(),
   backups(),db.jobRun.findMany({orderBy:{finishedAt:'desc'},take:30}),
   db.$queryRaw<{bytes:bigint;connections:number}[]>`SELECT pg_database_size(current_database()) AS bytes, (SELECT count(*)::int FROM pg_stat_activity WHERE datname=current_database()) AS connections`,
   certificate(),
  ])
  const scheduler=runs.find(item=>item.name==='heartbeat')
- return {deep,drive,queue,failures,latest:latest[0],runs,bytes:Number(metrics[0]?.bytes??0),connections:metrics[0]?.connections??0,
+ return {deep,drive,latest:latest[0],runs,bytes:Number(metrics[0]?.bytes??0),connections:metrics[0]?.connections??0,
   uptime:process.uptime(),version:e.APP_VERSION,ramUsed:totalmem()-freemem(),ramTotal:totalmem(),expires,
   schedulerOk:Boolean(scheduler?.ok&&Date.now()-scheduler.finishedAt.getTime()<150000),
   google:Boolean(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET),smtp:mailEnabled(),

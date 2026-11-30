@@ -1,95 +1,98 @@
 # Xerox Print Hub
 
-A multi-tenant print queue for local print shops. Shopkeepers share a QR poster or customer link. Customers can send files without an account and track their order. Each shop can access its own documents during the retention window. Payments are recorded at the counter.
+A simple, private file inbox for print shops. Customers choose files and send; name and phone are optional. Shopkeepers open/print, download and clear files. All screens use a full-width light layout. There is no payment, pricing, customer print-settings or print-status workflow.
 
-## Run locally
+## Existing EC2 deployment
 
-1. Install Node.js 24, Docker Compose and LibreOffice. On Windows, set `SOFFICE_PATH` to the full path to `soffice.com` if it is outside PATH.
-2. Copy `.env.example` to `.env`. Set distinct credentials for any shared environment.
-3. Run `npm ci`, `docker compose -f docker-compose.dev.yml up -d --wait`, `npx prisma migrate deploy`, and `npm run seed`.
-4. In two terminals run `npm run dev` and `npm run worker`. Run `npx tsx worker/schedule.ts` in a third terminal to test scheduled work.
-5. Open `http://localhost:3000`. Use the administrator credentials in the development environment and sign in at `/login?role=admin`.
-6. Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. Run `npx playwright install chromium` and `npm run e2e` against the development stack. Playwright uses throwaway shops and needs direct access to the same database and storage directory. Set `E2E_SKIP_OFFICE=1` only for a partial run without LibreOffice.
+After the new commit is on GitHub, run these from your existing checkout:
 
-## EC2 quickstart
+```bash
+cd ~/xerox-print-hub
+sudo ./deploy/update.sh
+sudo ./deploy/status.sh
+sudo ./deploy/smoke-test.sh
+```
 
-1. Launch Ubuntu Server 24.04 LTS in Mumbai (`ap-south-1`). A `t3.medium` with 40 GB gp3 is the recommended x86_64 host. For light use on a t3.micro, bootstrap provisions 4 GiB swap before package installation. On a fresh single-volume host, allow at least 16 GiB free before bootstrap. Builds and document conversions can be slow. Arm64 hosts require arm64 Ubuntu and compatible instance types.
-2. Configure the security group with TCP 80 and 443 reachable from customers. Limit TCP 22 to your public IP. UDP 443 is optional for HTTP/3. Attach an Elastic IP and require IMDSv2.
-3. Create DNS A records for the apex domain and `www`, both pointing to the Elastic IP. Remove conflicting AAAA records for this IPv4 setup.
-4. SSH into the server, clone this repository, and enter it. Run `sudo ./deploy/bootstrap.sh`. Supply the public hostname and the administrator email. The script installs Docker, prepares persistent data, provisions HTTPS, runs the smoke checks and displays the initial password once.
-5. Open `https://DOMAIN/login?role=admin`. Change the password on **Admins**. Approve new shops individually or enable automatic approval in **Settings**.
-6. Sign in as the shopkeeper, update rates and the pickup contact in **Settings**, then print the bilingual A4, A5 or table-tent QR poster. Open the link from a phone before placing the poster at the counter.
+**Do not run git pull before update.sh.** The updater pulls the branch, builds the new image, pauses writes, takes a rollback snapshot, migrates and verifies the replacement. Pulling first can make it exit without rebuilding. If you already pulled, use `sudo ./deploy/bootstrap.sh --no-smoke` to reconcile the checked-out release, then run the smoke test. Bootstrap preserves existing secrets unless password reset is explicitly requested.
 
-The bootstrap can read environment variables instead of prompting. Pass them through `sudo --preserve-env` for names explicitly selected by the server operator. Existing `.env` values and secrets are kept on subsequent runs. `--reset-admin-password` generates a new one. `--no-smoke` skips the public-domain smoke suite. PostgreSQL, the worker, the scheduler, and application HTTP stay on the Docker bridge. Only Caddy publishes ports.
+This upgrade keeps existing files and historical database columns. It adds an inbox index and retires pending conversion jobs. The normal stack has four services: app, scheduler, PostgreSQL and Caddy. A disabled `legacy-conversion` profile retains the old worker service name so older update/rollback scripts can stop it.
 
-Use the checkout as a stable deployment directory. Compose bind mounts are under `/opt/printhub/data` by default. Treat `.env`, the database and database dumps as private. Use an encrypted EBS volume. See [Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/) and [EC2 metadata access](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instancedata-data-retrieval.html).
+## What changed for performance
 
-### Google sign-in
+- Uploads stream directly to private storage after size/type validation. No server PDF conversion, thumbnail generation, page counting or merged print PDFs.
+- No LibreOffice, PDF.js renderer, native canvas, animation library, chart library or downloaded UI fonts.
+- At most two uploads run simultaneously per customer browser. Upload completion requires no polling.
+- A single PostgreSQL LISTEN connection wakes the affected shop. Idle SSE heartbeats do not query the database. Hidden shop tabs close their stream; missed events reconcile on reconnect and every three minutes. No customer tracking streams.
+- Queue responses contain file metadata only, capped at 150 groups. History is paginated. Payment/print columns are neither queried nor returned.
+- Database pools default to five connections per process. Optional storage/backup SDKs and poster generation load only when needed.
+- Cleanup processes up to 250 expired groups and 250 abandoned uploads every minute. Orphan scanning runs hourly. Retention is measured from submission; busy periods may delay deletion.
+- Production limits: app 448 MiB (256 MiB JS heap), scheduler 128 MiB (64 MiB heap), PostgreSQL 256 MiB, Caddy 64 MiB. These are caps, not guaranteed usage or throughput.
 
-Create a Web application OAuth client in Google Cloud. Enter `https://DOMAIN/api/auth/callback/google` as the authorized redirect URI and publish the consent screen for public use. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, then run `sudo docker compose -f docker-compose.prod.yml up -d --no-build --wait`. A first-time Google user sets their shop link in onboarding. Email accounts keep their existing sign-in method. [Google OAuth web-server setup](https://developers.google.com/identity/protocols/oauth2/web-server).
+A t3.micro has 1 GiB RAM, two vCPUs and a 10% baseline per vCPU; sustained work uses CPU credits. See [AWS T3 specifications](https://aws.amazon.com/ec2/instance-types/t3/) and [CPU-credit behavior](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/burstable-credits-baseline-concepts.html). Builds still need temporary memory and disk; bootstrap provisions 4 GiB swap on small hosts. Keep swap for builds, but sustained swap activity during normal use indicates insufficient RAM.
 
-### Optional email, storage and bot protection
+**1,000 registered shops and 10,000 daily customers are not a validated capacity guarantee.** Concurrent users, login bursts, files per customer, file sizes, retention, network speed and CPU credits determine capacity. At 10,000 customers × two 2 MB files, original documents alone consume about 40 GB per retention day. Measure the expected peak mix on EC2 before promising that load. Local test numbers do not establish t3.micro performance.
 
-Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. For AWS SES, use SMTP credentials from the SES region you choose, verify the From identity and request production access if you need to email unverified recipients. The admin can generate a time-limited reset link on the shop detail page without SMTP. [AWS SES SMTP](https://docs.aws.amazon.com/ses/latest/dg/send-email-smtp.html).
+## Files and printing
 
-Local disk is the default upload store. S3-compatible storage uses `STORAGE_DRIVER=s3` and the S3 fields in `.env.example`. Grant a role access only to the configured private bucket. Use a separate `S3_BACKUP_BUCKET` if you want off-box backup copies. Both Turnstile keys are needed to enable its widget and server verification. Public checkout smoke tests need a checkout environment that serves synthetic submissions, so run them before enabling Turnstile or through a dedicated environment configured for testing.
+PDFs and JPG/PNG/WebP images open in the browser using **Open / print**; use the browser print command. Original bytes are preserved. Word, Excel and PowerPoint files download and open in the shop computer's installed application. There is no automatic Office-to-PDF conversion or combined Print all operation.
 
-### Printing at the counter
+Customers do not need accounts. They see a sent confirmation and receipt code. Existing tracking links show a receipt without status or payment information. Names and phone numbers are optional even when older shop settings required them.
 
-Preview the document and open the print screen. The generated PDF applies the page range, orientation, paper and pages per sheet. Set the displayed colour, copies and duplex preferences in the printer dialog. Print individual files when preferences differ. Use **Open printable PDF** if the browser hands PDF previews off to another viewer.
+Only the receiving, active shop account can open files. Signed links expire after 90 seconds and also require that account's session. Super administrators manage shops and see upload metadata, not customer documents. File signatures, size limits, optional antivirus scanning, rate limits, origin checks and account revocation remain enabled.
 
-For single-click printing on a dedicated Chrome workstation, set the desired default printer and create a Chrome shortcut with `--kiosk-printing` after the executable path. Fully close Chrome, start it from that shortcut and try with a test order. Printer-driver defaults still govern copies, paper, colour and duplex in kiosk mode.
+## Local development
+
+1. Install Node.js 24 and Docker Compose.
+2. Copy `.env.example` to `.env`, configure local database and secret values.
+3. Run `npm ci`, `docker compose -f docker-compose.dev.yml up -d --wait`, `npx prisma migrate deploy` and `npm run seed`.
+4. Run `npm run dev`. For scheduled cleanup/backups, run `npx tsx worker/schedule.ts` with PostgreSQL 16 client tools installed.
+5. Sign in at `/login?role=admin` with the locally configured admin credentials.
+6. Validate with `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` and `npm run e2e`. Install Playwright Chromium first. E2E uses temporary shops and direct access to the same database.
+
+## First EC2 installation
+
+1. Use Ubuntu 24.04 on x86_64. Provision enough EBS for retained uploads plus at least 12 GiB free for deployment; build cache also occupies disk.
+2. Allow inbound TCP 80/443; restrict SSH to your address. Point your domain at a stable public IP.
+3. Clone the repository, enter it, run `sudo ./deploy/bootstrap.sh` and supply the hostname/admin email. It prepares Docker, persistent storage, HTTPS and smoke checks.
+4. Change the initial admin password, approve shops, set upload limits and retention, and distribute shop QR posters.
+
+Only Caddy publishes ports. Data lives under `/opt/printhub/data`. Keep `.env`, backups and database storage private.
 
 ## Operations
 
 | Task | Command |
 | --- | --- |
-| Check service, certificate, disk and memory | `sudo ./deploy/status.sh` |
-| Follow logs | `sudo ./deploy/logs.sh worker` |
-| Update to branch head or a release tag | `sudo ./deploy/update.sh [tag]` |
-| Return to the previous image | `sudo ./deploy/rollback.sh` |
-| Restore the previous pre-update database too | `sudo ./deploy/rollback.sh --restore-db` |
-| Create a verified database backup | `sudo ./deploy/backup.sh` |
-| Drill a restore in an isolated scratch database | `sudo ./deploy/restore.sh --check /path/to/printhub-â€¦.dump` |
-| Restore a database on a prepared host | `sudo ./deploy/restore.sh /path/to/printhub-â€¦.dump` |
-| Reset an administrator password | `sudo ./deploy/cli.sh reset-admin-password admin@example.com` |
-| Clean up expired files | `sudo ./deploy/cli.sh purge-files` |
-| Run end-to-end HTTP and database checks | `sudo ./deploy/smoke-test.sh https://DOMAIN` |
+| Service, disk, RAM and certificate status | `sudo ./deploy/status.sh` |
+| Application logs | `sudo ./deploy/logs.sh app` |
+| Upgrade | `sudo ./deploy/update.sh [tag]` |
+| Roll back image | `sudo ./deploy/rollback.sh` |
+| Roll back image and pre-update database | `sudo ./deploy/rollback.sh --restore-db` |
+| Verified backup | `sudo ./deploy/backup.sh` |
+| Test restore without replacing the live DB | `sudo ./deploy/restore.sh --check /path/to/backup.dump` |
+| Restore database | `sudo ./deploy/restore.sh /path/to/backup.dump` |
+| Reset admin password | `sudo ./deploy/cli.sh reset-admin-password admin@example.com` |
+| Clean expired files | `sudo ./deploy/cli.sh purge-files` |
+| HTTPS and full smoke checks | `sudo ./deploy/smoke-test.sh` |
 
-The updater builds while the previous release is serving and uses a maintenance page while writers are paused. It pauses writers, takes a pre-migration snapshot, applies migrations and checks readiness. A failed release restarts the previous image and restores its snapshot if migration started. The pause targets 30 seconds for a small, healthy database. Time to drain work, dump and apply migrations determines actual downtime. A database rollback overwrites changes made after that snapshot. Keep Compose console output available during an update. If both update and recovery fail, restore services before removing the maintenance marker at `/opt/printhub/data/ops/offline`.
+When downgrading to a conversion-era release, new originals have no generated PDFs. Prefer a forward fix once customers have used the new version. A database rollback restores the pre-update snapshot and discards metadata changes after that snapshot; the updater uses this only while writes are paused during a failed upgrade.
 
-Scheduled database dumps keep 14 distinct daily and eight distinct weekly snapshots, with overlap when a file satisfies both. Routine dumps omit temporary documents, document placement records, reset tokens and rate-limit rows. Restore reconciles orders with the empty document store and invalidates existing sessions. Pre-update rollback snapshots retain metadata for files still on the same disk. Use the restore check before a disaster drill. To drill on another host, bootstrap a fresh host at a separate test hostname, copy one routine backup to it, restore it and confirm the order metadata is available. If the source admin email differs, set the destinationâ€™s ADMIN_EMAIL to an administrator present in the dump.
+Scheduled backups retain 14 daily and eight weekly snapshots, with overlap. Routine dumps omit document records/blobs, temporary tokens and rate-limit rows. Restores invalidate sessions and reconcile metadata with an empty file store. Pre-update rollback dumps preserve file metadata for objects still on the volume. Off-box backup copies are optional.
 
-For reboot verification, create a test shop and order, run `sudo reboot`, wait for SSH and then run `sudo ./deploy/status.sh` and `sudo ./deploy/smoke-test.sh`. Check that the previously created test order and its document survived. Record the elapsed time from reboot to the first successful public and deep health checks.
+For slowness, collect:
 
-### Monitoring and monthly maintenance
+```bash
+cd ~/xerox-print-hub
+sudo docker stats --no-stream
+free -h
+vmstat 1 10
+df -h /opt
+sudo ./deploy/logs.sh app
+```
 
-- Configure an UptimeRobot HTTPS monitor for `https://DOMAIN/api/health`. Keep the deep health endpoint secret or use signed-in admin access.
-- Set a CloudWatch EC2 alarm for `StatusCheckFailed` and an instance-type-appropriate `CPUCreditBalance` alarm on burstable machines. Install and configure the CloudWatch agent with the hostâ€™s IAM role to publish disk usage on the filesystem that contains `/opt/printhub/data`. Alarm at 80% used. [EC2 monitoring](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/monitoring_ec2.html) and [CloudWatch agent](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Install-CloudWatch-Agent.html).
-- Monthly, review unattended security upgrades, test a backup restore, check disk capacity and certificate expiry, review recent conversion failures and remove obsolete rollback snapshots after confirming a newer backup.
-- EC2, EBS, public IPv4 and transfer charges depend on the region, instance type and usage. [AWS Pricing Calculator](https://calculator.aws/).
+Check CloudWatch CPUUtilization, CPUCreditBalance and CPU surplus metrics too. Low available RAM alone is not proof of a fault; sustained swap-in/swap-out, OOM restarts, exhausted credits and request timings identify the bottleneck. Monitor disk usage, backups and the HTTPS health endpoint. Never use `docker system prune --volumes` to resolve deployment space.
 
-### Troubleshooting
+## Optional integrations
 
-| Symptom | Common cause | What to check |
-| --- | --- | --- |
-| Certificate is missing | Domain points elsewhere or ports are blocked | Check A records for apex and www, verify 80 and 443, then inspect Caddy logs. |
-| `redirect_uri_mismatch` | OAuth redirect differs from the public origin | Register the exact HTTPS URL ending in `/api/auth/callback/google`. |
-| Caddy returns 502/503 | App unavailable, database restarting or migration failure | Run `status.sh` and inspect app and DB logs before retrying. |
-| Uploads refused for disk space | Less than 8% available | Run cleanup, review backups and expand the gp3 filesystem if needed. |
-| Docker build was killed | Host ran out of RAM | Check swap, free RAM and disk, then rebuild. |
-| No emails arrive | SMTP settings, SES sandbox or From verification | Check the configured region and credentials, then check relay logs. Use a manual reset link when SMTP is unavailable. |
-| Admin forgot the password | Password unavailable | Use the reset CLI over SSH. |
-| Shopkeeper cannot sign in | Lockout, account status, email verification or expiry | Check the shop detail and expiry and wait for any 15-minute lockout. |
-| Office conversion fails | Office format is unsupported, encrypted or exceeds conversion limits | Check worker state and try saving an unlocked PDF. |
-| An order notification did not play | Browser needs a user gesture before enabling sound | Click **Notifications** in the dashboard and enable the relevant shop preferences. |
+Google OAuth callback: `https://DOMAIN/api/auth/callback/google`. Configure both Google credentials in `.env`. SMTP enables email reset/verification; admins can also issue reset links without SMTP. Private S3-compatible storage and S3 backup copies remain optional. Both Cloudflare Turnstile keys are required to enable verification; smoke tests need a test environment without the challenge.
 
-## Assumptions
-
-- The interface uses a consistent light theme. Customers choose files, adjust shared print settings and enter pickup details. Per-file Edit opens advanced options. Shop orders are grouped into New orders, Printing and Ready tabs on desktop and mobile.
-- **Xerox Print Hub** is the working brand. The application uses the origin configured as `APP_URL`. Production links use a domain supplied during bootstrap.
-- Print charges are per printed side after n-up layout, multiplied by copies. Duplex rates may differ. The minimum applies before add-ons. The daily counter and operating hours use Asia/Kolkata.
-- Customers complete file preparation before submitting the order so Office page counts and prices can be confirmed. The current conversion limit is 500 pages per source file.
-- Stored documents are private. A signed file link also requires the owning shopâ€™s active session. The customerâ€™s tracking link grants access to status and payment instructions.
-- Off-box backup copies are optional. Routine database backups omit document blobs. EBS snapshots can capture files present on the bound volume at snapshot time and should be treated accordingly.
-- The operations suite targets Ubuntu with Docker Engine and a public HTTPS origin. Run the live-domain, reboot and restore drills on an EC2 host before accepting real customer documents.
+Restart affected services after environment changes. Run public HTTPS smoke checks and a backup/restore drill on the actual EC2 host. Local validation does not test its DNS, certificate, CPU credits or real traffic.

@@ -61,35 +61,34 @@ services:
     build:
       context: .
     command: ["server"]
-    mem_limit: 768m
+    mem_limit: 448m
     stop_grace_period: 70s
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:3000/api/health"]
       interval: 10s
       timeout: 4s
       retries: 8
       start_period: 35s
+  # Retained by name so the previous release's update/rollback scripts can stop it.
+  # The normal stack does not start this retired conversion service.
   worker:
     <<: *runtime
+    profiles: [legacy-conversion]
     command: ["worker"]
-    mem_limit: 768m
-    stop_grace_period: 110s
-    healthcheck:
-      test: ["CMD", "node", "--import", "tsx", "deploy/ops.ts", "worker-health"]
-      interval: 15s
-      timeout: 8s
-      retries: 4
-      start_period: 30s
-    depends_on:
-      app:
-        condition: service_healthy
+    restart: "no"
+    mem_limit: 64m
   scheduler:
     <<: *runtime
     command: ["scheduler"]
-    mem_limit: 192m
+    environment:
+      UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /data/backups
+      TZ: Asia/Kolkata
+      NODE_OPTIONS: --max-old-space-size=64
+    mem_limit: 128m
     stop_grace_period: 90s
     healthcheck:
-      test: ["CMD", "node", "--import", "tsx", "deploy/ops.ts", "scheduler-health"]
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/scheduler-ready -mmin -3 2>/dev/null)\""]
       interval: 30s
       timeout: 8s
       retries: 4
@@ -100,7 +99,7 @@ services:
   db:
     image: postgres:16.16-alpine
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 256m
     logging: *rotated
     networks: [backplane]
     environment:
@@ -113,7 +112,7 @@ services:
     volumes:
       - ${DATA_ROOT:-/opt/printhub/data}/pgdata:/var/lib/postgresql/data
       - ./deploy/postgres.conf.tmpl:/etc/postgresql/printhub.conf:ro
-    shm_size: 128m
+    shm_size: 64m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U printhub -d printhub"]
       interval: 5s

@@ -15,7 +15,7 @@ const schema = z.object({
   AUTO_APPROVE:bool, SEED_DEMO:bool, BACKUP_KEEP_DAILY:z.coerce.number().int().min(1).default(14),
   BACKUP_KEEP_WEEKLY:z.coerce.number().int().min(1).default(8), TZ:z.string().default('Asia/Kolkata'),
   LOG_LEVEL:z.enum(['fatal','error','warn','info','debug','trace','silent']).default('info'),
-  APP_VERSION:z.string().default('1.0.0'), SOFFICE_PATH:z.string().default('soffice'),
+  APP_VERSION:z.string().default('1.0.0'),
   BACKUP_DIR:z.string().default('/data/backups'), TRUST_PROXY:bool, CLAMSCAN_PATH:blank,
 }).superRefine((value, ctx)=>{
   if (value.STORAGE_DRIVER==='s3' && !value.S3_BUCKET) ctx.addIssue({code:'custom',path:['S3_BUCKET'],message:'Required for S3 storage.'})

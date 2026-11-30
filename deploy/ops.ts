@@ -16,11 +16,6 @@ async function main(){
    for(let i=0;i<35;i++){try{await db.$queryRaw`SELECT 1`;return}catch{await delay(2000)}}
    throw Error('Database not reachable. Check DATABASE_URL and Postgres health.')
   }
-  case 'worker-health':{
-   const pulse=await db.workerHeartbeat.findUnique({where:{id:'worker'}})
-   if(!pulse||Date.now()-pulse.updatedAt.getTime()>45000)throw Error('Worker heartbeat is stale.')
-   return
-  }
   case 'scheduler-health':{
    const pulse=await db.jobRun.findFirst({where:{name:'heartbeat',ok:true},orderBy:{finishedAt:'desc'}})
    if(!pulse||Date.now()-pulse.finishedAt.getTime()>150000)throw Error('Scheduler heartbeat is stale.')
@@ -59,7 +54,7 @@ async function main(){
    return
   }
   case 'run-task':{
-   const name=z.enum(['cleanup','expiry','recover','disk','prune']).parse(args[0])
+   const name=z.enum(['cleanup','expiry','disk','prune']).parse(args[0])
    console.log(JSON.stringify(await recordRun(name,tasks[name])))
    return
   }

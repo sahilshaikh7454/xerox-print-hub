@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- Switched public pages, customer uploads, shop dashboards and admin screens to a consistent light theme with white cards and blue actions. Saved dark preferences no longer override the light design.
-- Simplified sign-in and shop creation into a single centred form, with Google sign-in shown only when configured.
-- Added visible shared print settings, readable per-file settings and Edit buttons, with advanced settings under More options. Shared changes apply to current files and become defaults for subsequent uploads.
-- Simplified the shop queue into New orders, Printing and Ready tabs on all screen sizes; retained live updates, order actions and English/Hindi support.
+- Replaced payment and print-status workflows with a full-width light file inbox for customers, shopkeepers and administrators.
+- Customers upload original files with optional name/phone; shops open, download and clear files. Removed print options, pricing, earnings, paid status and customer tracking streams.
+- Removed server document conversion, thumbnails, merged PDFs, LibreOffice, PDF.js, canvas, charts, animations and UI font downloads. Office files download for local printing.
+- Replaced frequent live-query polling with PostgreSQL notifications, bounded database pools and visibility-aware streams.
+- Added an inbox index, minute-by-minute bounded retention cleanup, leaner production resource caps and a non-destructive upgrade from the former conversion worker.
+- Updated integration/browser tests and operational instructions for the simplified flow.
 
 ## 1.0.0
 

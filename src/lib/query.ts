@@ -4,7 +4,6 @@ export const filters=z.object({
  q:z.string().trim().max(120).catch('').default(''),
  page:z.coerce.number().int().min(1).max(10000).catch(1).default(1),
  status:z.string().max(30).catch('').default(''),
- payment:z.enum(['paid','unpaid','']).catch('').default(''),
  from:z.iso.date().or(z.literal('')).catch('').default(''),
  to:z.iso.date().or(z.literal('')).catch('').default(''),
  sort:z.enum(['new','old','name']).catch('new').default('new'),

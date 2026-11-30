@@ -6,7 +6,7 @@ import {z} from 'zod'
 import {env} from '@/lib/env'
 import {rules,slug} from '@/lib/schemas'
 import {db} from './db'
-import {disk,storage,thumbKey,removeDocument} from './storage'
+import {disk,storage,removeDocument} from './storage'
 import {identify,mimeByType} from './file-type'
 import {receiveFile} from './multipart'
 import {hash,Problem} from './http'
@@ -15,7 +15,7 @@ import {cleanup} from './maintenance'
 const uuid=z.uuid()
 const exec=promisify(execFile)
 export async function publicShop(link:string){
- const [shop,settings]=await Promise.all([db.shop.findUnique({where:{slug:link},include:{prices:true,addons:{orderBy:{name:'asc'}}}}),platform()])
+ const [shop,settings]=await Promise.all([db.shop.findUnique({where:{slug:link},select:{id:true,name:true,slug:true,settings:true,status:true,validUntil:true,deletedAt:true,isOpen:true}}),platform()])
  if(!shop)throw new Problem(404,'This shop link was not found.')
  if(settings.maintenance||!takingOrders(shop))throw new Problem(403,'This shop is not accepting orders right now.')
  const prefs=rules.parse(shop.settings)
@@ -29,7 +29,7 @@ export async function stage(request:Request){
  const batchHash=hash(input.batch)
  const prior=await db.upload.findFirst({where:{id:input.id,shopId:shop.id,batchHash,orderId:null},select})
  if(prior)return prior
- if((await disk()).used>=.92){await cleanup(20);if((await disk()).used>=.92)throw new Problem(503,'Storage is full. Ask the shop to try again later.')}
+ if((await disk()).used>=.92){await cleanup(20,false);if((await disk()).used>=.92)throw new Problem(503,'Storage is full. Ask the shop to try again later.')}
  const file=await receiveFile(request,limits.bytes)
  const key='orders/'+input.id+'-'+randomUUID()
  let saved=false
@@ -46,7 +46,7 @@ export async function stage(request:Request){
    const existing=await tx.upload.findFirst({where:{id:input.id,shopId:shop.id,batchHash,orderId:null},select})
    if(existing)return {file:existing,reused:true}
    if(await tx.upload.count({where:{shopId:shop.id,batchHash,orderId:null}})>=env().MAX_FILES_PER_ORDER)throw new Problem(400,'This order already has the maximum number of files.')
-   const result=await tx.upload.create({data:{id:input.id,shopId:shop.id,batchHash,storageKey:key,originalName,mime,size:file.size,conversion:{create:{}}},select})
+   const result=await tx.upload.create({data:{id:input.id,shopId:shop.id,batchHash,storageKey:key,originalName,mime,size:file.size,status:'READY'},select})
    return {file:result,reused:false}
   })
   if(response.reused)await storage().remove(key)
@@ -69,15 +69,4 @@ export async function staged(request:Request,remove=false){
  })
  if(removed)await removeDocument(removed.storageKey,removed.convertedKey).catch(()=>{})
  return {ok:true}
-}
-
-
-export async function stagedThumbnail(request:Request,id:string){
- const query=z.object({slug,batch:uuid}).parse(Object.fromEntries(new URL(request.url).searchParams))
- const {shop}=await publicShop(query.slug)
- const file=await db.upload.findFirst({where:{id:uuid.parse(id),shopId:shop.id,batchHash:hash(query.batch),orderId:null,createdAt:{gt:new Date(Date.now()-7200000)}},select:{convertedKey:true}})
- if(!file?.convertedKey)throw new Problem(404,'Preview unavailable.')
- const image=await storage().read(thumbKey(file.convertedKey)).catch(()=>null)
- if(!image)throw new Problem(404,'Preview unavailable.')
- return image
 }

@@ -2,16 +2,16 @@
 import Link from 'next/link'
 import {usePathname,useRouter} from 'next/navigation'
 import {signOut} from 'next-auth/react'
-import {Activity,BarChart3,Bell,ClipboardList,FileClock,History,LayoutDashboard,LogOut,Printer,QrCode,Settings,Store,Users,LifeBuoy} from 'lucide-react'
+import {Activity,Bell,ClipboardList,FileClock,History,LayoutDashboard,LogOut,Printer,QrCode,Settings,Store,Users,LifeBuoy} from 'lucide-react'
 import {useState} from 'react'
 import {api} from '@/lib/api-client'
 
 const shopNav=[
- ['/dashboard','Orders','कतार',LayoutDashboard],['/dashboard/history','Past orders','इतिहास',History],['/dashboard/earnings','Earnings','कमाई',BarChart3],
+ ['/dashboard','Customer files','कतार',LayoutDashboard],['/dashboard/history','Upload history','इतिहास',History],
  ['/dashboard/poster','QR poster','QR पोस्टर',QrCode],['/dashboard/settings','Shop settings','सेटिंग्स',Settings],['/dashboard/help','Help','सहायता',LifeBuoy],
 ] as const
 const adminNav=[
- ['/admin','Overview','अवलोकन',LayoutDashboard],['/admin/shops','Shops','दुकानें',Store],['/admin/orders','Orders','ऑर्डर',ClipboardList],['/admin/announcements','Announcements','घोषणाएँ',Bell],
+ ['/admin','Overview','अवलोकन',LayoutDashboard],['/admin/shops','Shops','दुकानें',Store],['/admin/orders','Uploads','ऑर्डर',ClipboardList],['/admin/announcements','Announcements','घोषणाएँ',Bell],
  ['/admin/settings','Settings','सेटिंग्स',Settings],['/admin/audit-log','Audit log','ऑडिट लॉग',FileClock],['/admin/admins','Admins','व्यवस्थापक',Users],['/admin/health','System health','सिस्टम स्वास्थ्य',Activity],
 ] as const
 export function WorkNav({admin=false,hi=false}:{admin?:boolean;hi?:boolean}){
@@ -31,5 +31,5 @@ export function OpenToggle({open,hi}:{open:boolean;hi:boolean}){
   setBusy(true);setError('');setValue(!value)
   try{await api('/api/shop/open',{isOpen:!value});router.refresh()}catch(e){setValue(value);setError((e as Error).message)}finally{setBusy(false)}
  }
- return <div className="row"><button className="button soft small" aria-pressed={value} onClick={toggle} disabled={busy}><span className={'pill '+(value?'active':'inactive')}><Printer size={13}/> {value?(hi?'ऑर्डर लेना चालू':'Taking orders'):(hi?'ऑर्डर लेना बंद':'Orders paused')}</span></button>{error&&<span role="alert">{error}</span>}</div>
+ return <div className="row"><button className="button soft small" aria-pressed={value} onClick={toggle} disabled={busy}><span className={'pill '+(value?'active':'inactive')}><Printer size={13}/> {value?(hi?'ऑर्डर लेना चालू':'Accepting uploads'):(hi?'ऑर्डर लेना बंद':'Uploads paused')}</span></button>{error&&<span role="alert">{error}</span>}</div>
 }

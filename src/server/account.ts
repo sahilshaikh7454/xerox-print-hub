@@ -6,7 +6,6 @@ import {db,log} from './db'
 import {Problem,hash} from './http'
 import {env} from '@/lib/env'
 import {signup,shopInput} from '@/lib/schemas'
-import {defaultPrices} from '@/lib/print'
 import {platform,slugAvailable,shopStatus} from './platform'
 
 const dummy='$2b$12$C6UzMDM.H6dfI/f/IKcEe.yrVVLbZ.CsUey6Kz7VzjCxj.HAE9b5a'
@@ -49,7 +48,7 @@ async function newShop(input:ReturnType<typeof shopInput.parse>){
  if(!settings.signupOpen||settings.maintenance) throw new Problem(403,'Shop signup is currently closed.')
  if(!(await slugAvailable(input.slug))) throw new Problem(409,'That shop link is already taken or reserved.')
  return {name:input.name,slug:input.slug,phone:input.phone,status:settings.autoApprove?'ACTIVE' as const:'PENDING' as const,
- settings:{retention:settings.retention,maxFileMb:settings.maxFileMb,allowed:settings.allowed},prices:{create:defaultPrices}}
+ settings:{retention:settings.retention,maxFileMb:settings.maxFileMb,allowed:settings.allowed}}
 }
 export async function register(input:unknown){
  const value=signup.parse(input), settings=await platform()

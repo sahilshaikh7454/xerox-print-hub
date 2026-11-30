@@ -192,7 +192,7 @@ if ! $skip_smoke; then bash deploy/smoke-test.sh "https://$DOMAIN"; fi
 if [[ -n $(env_value ADMIN_PASSWORD) ]]; then
   sed "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=''/" .env >.env.new
   mv .env.new .env
-  wait_stack app worker scheduler
+  wait_stack app scheduler
 fi
 printf '\nXerox Print Hub\n  Site: https://%s\n  Admin: https://%s/login?role=admin\n  Email: %s\n' "$DOMAIN" "$DOMAIN" "$ADMIN_EMAIL"
 if [[ -n $admin_password ]]; then printf '  Password (shown once): %s\n' "$admin_password"; fi

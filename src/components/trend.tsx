@@ -1,6 +1,0 @@
-'use client'
-import {Bar,BarChart,ResponsiveContainer,CartesianGrid,XAxis,YAxis,Tooltip} from 'recharts'
-import {money} from '@/lib/print'
-export function Trend({data,name,currency=false}:{data:{day:string;value:number}[];name:string;currency?:boolean}){
- return <div className="trend" role="img" aria-label={name+': '+data.map(row=>row.day+' '+(currency?money(row.value):row.value)).join(', ')}><ResponsiveContainer width="100%" height="100%" minWidth={230} initialDimension={{width:420,height:240}}><BarChart data={data} margin={{top:12,right:12,left:4,bottom:8}}><CartesianGrid vertical={false} stroke="var(--line)"/><XAxis dataKey="day" tickLine={false} axisLine={false} tick={{fill:'var(--muted)',fontSize:12}}/><YAxis tickLine={false} axisLine={false} tick={{fill:'var(--muted)',fontSize:12}} tickFormatter={v=>currency?money(v):String(v)} width={66} allowDecimals={false}/><Tooltip formatter={v=>[currency?money(Number(v)):v,name]} contentStyle={{background:'var(--surface)',border:'1px solid var(--line)',borderRadius:12,color:'var(--ink)'}} cursor={{fill:'var(--soft)'}}/><Bar dataKey="value" fill="#00aeef" radius={[6,6,0,0]} isAnimationActive={false}/></BarChart></ResponsiveContainer></div>
-}

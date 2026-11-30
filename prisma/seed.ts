@@ -3,7 +3,6 @@ import bcrypt from 'bcryptjs'
 import {db} from '../src/server/db'
 import {env} from '../src/lib/env'
 import {password} from '../src/lib/schemas'
-import {defaultPrices} from '../src/lib/print'
 import {randomBytes} from 'node:crypto'
 
 async function seed(){
@@ -16,7 +15,7 @@ async function seed(){
  else if(reset) await db.user.update({where:{email},data:{passwordHash:await bcrypt.hash(e.ADMIN_PASSWORD,12),sessionVersion:{increment:1},lockedUntil:null,failedLogins:0,disabled:false}})
  if(e.SEED_DEMO && new URL(e.APP_URL).protocol==='http:') {
   const demoHash=await bcrypt.hash(e.ADMIN_PASSWORD,12)
-  await db.user.upsert({where:{email:'demo@example.test'},update:{},create:{email:'demo@example.test',name:'Demo Operator',passwordHash:demoHash,emailVerifiedAt:new Date(),shop:{create:{name:'Paper & Ink Demo',slug:'paper-ink-demo',status:'ACTIVE',prices:{create:defaultPrices},orders:{create:{code:'A-1001',day:'2000-01-01',dailySeq:1,trackingToken:randomBytes(32).toString('base64url'),customerName:'Demo Order',totalPages:2,colorPages:0,amount:400,purgeAfter:new Date()}}}}}})
+  await db.user.upsert({where:{email:'demo@example.test'},update:{},create:{email:'demo@example.test',name:'Demo Operator',passwordHash:demoHash,emailVerifiedAt:new Date(),shop:{create:{name:'Paper & Ink Demo',slug:'paper-ink-demo',status:'ACTIVE',orders:{create:{code:'A-1001',day:'2000-01-01',dailySeq:1,trackingToken:randomBytes(32).toString('base64url'),customerName:'Demo Order',totalPages:2,colorPages:0,amount:400,purgeAfter:new Date()}}}}}})
  }
  console.log('Seed complete.')
 }

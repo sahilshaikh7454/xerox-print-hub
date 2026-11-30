@@ -1,4 +1,7 @@
 import 'dotenv/config'
+import {writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {db,log} from '@/server/db'
 import {env} from '@/lib/env'
@@ -18,8 +21,8 @@ async function schedule(){
    lastMinute=minute
    const wall=formatter.format(now),count=Number(wall.slice(3))
    const operations: [string,()=>Promise<unknown>][]=[['heartbeat',async()=>({ok:true})]]
-   if(count%15===0)operations.push(['cleanup',tasks.cleanup])
-   if(count%5===0)operations.push(['recover',tasks.recover])
+   operations.push(['cleanup',()=>tasks.cleanup(250,false)])
+   if(count%60===0)operations.push(['orphan-cleanup',()=>tasks.cleanup(0,true)])
    if(count%10===0)operations.push(['disk',tasks.disk])
    if(wall==='00:10')operations.push(['expiry',tasks.expiry])
    if(wall==='03:10')operations.push(['prune',tasks.prune])
@@ -27,7 +30,7 @@ async function schedule(){
    if(await db.platformSetting.count({where:{key:'backupRequest'}}).catch(()=>0))operations.push(['backup',requestBackup])
    for(const [name,work] of operations){
     if(stop)break
-    await recordRun(name,work).catch(()=>{})
+    try{await recordRun(name,work);if(name==='heartbeat')await writeFile(join(tmpdir(),'scheduler-ready'),String(Date.now()))}catch{}
    }
   }
   await wait(1000,undefined,{signal:wakeup.signal}).catch(()=>{})

@@ -1,7 +1,6 @@
 import 'dotenv/config'
 import {randomBytes,randomUUID} from 'node:crypto'
 import {setTimeout as sleep} from 'node:timers/promises'
-import {PDFDocument} from 'pdf-lib'
 import {db} from '@/server/db'
 import {env} from '@/lib/env'
 import {issueToken} from '@/server/account'
@@ -45,7 +44,7 @@ async function run(){
  const fixture=await documents()
  const slug='smoke-'+randomBytes(5).toString('hex'),other=slug+'-b',password=randomBytes(18).toString('hex')
  const publicHealth=await customer.json('/api/health'),deep=await customer.fetch('/api/health/deep',{headers:{'X-Cron-Secret':config.CRON_SECRET}})
- expect(publicHealth.ok&&deep.ok&&(await deep.json()).ok,'Application, database, uploads or worker is unhealthy.')
+ expect(publicHealth.ok&&deep.ok&&(await deep.json()).ok,'Application, database or upload storage is unhealthy.')
  pass('Application and deep health')
  for(const path of ['/','/login','/privacy'])expect((await customer.fetch(path)).status===200,path+' did not return 200.')
  pass('Public page responses')
@@ -74,16 +73,8 @@ async function run(){
   return fileId
  }
  const ids=await Promise.all([upload('page.pdf',fixture.pdf),upload('photo.png',fixture.png)])
- async function awaitReady(fileIds:string[],seconds:number){
-  for(let i=0;i<seconds;i++){
-   const result=await customer.json('/api/upload?'+query)
-   if(result.some((file:{status:string})=>file.status==='CONVERSION_FAILED'))throw Error('Document conversion failed; check the worker logs.')
-   if(fileIds.every(id=>result.some((file:{id:string;status:string;pages?:number})=>file.id===id&&file.status==='READY'&&file.pages)))return
-   await sleep(1000)
-  }
-  throw Error('Timed out waiting for document conversion.')
- }
- await awaitReady(ids,30)
+ const staged=await customer.json('/api/upload?'+query)
+ expect(ids.every(id=>staged.some((file:{id:string;status:string})=>file.id===id&&file.status==='READY')),'Files were not immediately available.')
  const streamer=new AbortController()
  try{
   const stream=await shopA.fetch('/api/shop/stream',{signal:streamer.signal})
@@ -96,17 +87,17 @@ async function run(){
    try{return await Promise.race([work,sleep(ms,undefined,{signal:timer.signal}).then(()=>{throw Error('The live queue did not update within '+ms+'ms.')})])}finally{timer.abort()}
   }
   await timeout(readUntil('event: sync'),4000)
-  const placed=await customer.json('/api/orders',{slug,batch,consent:true,customerName:'Smoke Customer',files:ids.map(id=>({id,options:{}}))})
+  const placed=await customer.json('/api/orders',{slug,batch,consent:true,files:ids.map(id=>({id}))})
   await timeout(readUntil('event: change'),3000)
   const queue=await shopA.json('/api/shop/queue')
   const order=queue.find((item:{code:string})=>item.code===placed.code)
   expect(order,'The new order was missing from the shop queue.')
-  expect((await customer.json('/api/track/'+slug+'/'+placed.trackingToken)).status==='RECEIVED','The order tracking link failed.')
-  const print=await shopA.fetch('/api/print/'+order.id)
-  expect(print.ok,'The print-ready PDF could not be fetched.')
-  expect((await PDFDocument.load(await print.arrayBuffer())).getPageCount()===2,'The merged print-ready PDF must contain two pages.')
-  for(const status of ['PRINTING','READY','COLLECTED'])await shopA.json('/api/orders/'+order.id,{action:'status',status},'PATCH')
-  pass('Temporary shop, PDF and PNG order, live queue under three seconds, printing and collection')
+  expect((await customer.json('/api/track/'+slug+'/'+placed.trackingToken)).code===placed.code,'The receipt link failed.')
+  expect(!('amount' in order)&&!('paidAt' in order)&&!('status' in order),'Legacy workflow leaked into the inbox.')
+  const preview=await shopA.json('/api/file-link/'+ids[0])
+  expect(Buffer.from(await (await shopA.fetch(preview.url)).arrayBuffer()).equals(fixture.pdf),'Original PDF was changed.')
+  for(const action of [{action:'pay',method:'CASH'},{action:'status',status:'PRINTING'}])expect((await shopA.fetch('/api/orders/'+order.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)})).status===400,'Removed workflow remains available.')
+  pass('Direct PDF/PNG uploads, original download, optional details, live inbox under three seconds')
   await temporaryShop(other,shopB)
   const {url}=await shopA.json('/api/file-link/'+ids[0])
   expect((await shopA.fetch(url)).ok,'Owner could not access a valid signed document.')
@@ -130,8 +121,9 @@ async function run(){
   }
   pass('Retention job removed the document blobs')
   const office=await upload('letter.docx',fixture.docx)
-  await awaitReady([office],105)
-  pass('LibreOffice DOCX conversion')
+  const officeFiles=await customer.json('/api/upload?'+query)
+  expect(officeFiles.some((file:{id:string;status:string})=>file.id===office&&file.status==='READY'),'Office upload was not ready immediately.')
+  pass('DOCX original upload without conversion')
  }finally{streamer.abort()}
 }
 async function cleanup(){

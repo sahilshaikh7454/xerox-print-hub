@@ -8,7 +8,7 @@ const config: NextConfig = {
   outputFileTracingExcludes: {
     '/*': ['./.git/**/*', './.scratch/**/*', './test-results/**/*', './playwright-report/**/*'],
   },
-  serverExternalPackages: ['@prisma/client', 'pg', 'sharp', 'pino', 'pdfjs-dist'],
+  serverExternalPackages: ['@prisma/client', 'pg', 'sharp', 'pino'],
   turbopack: {root: resolve(process.cwd())},
   experimental: {cpus: 1, webpackMemoryOptimizations: true},
   async headers() {

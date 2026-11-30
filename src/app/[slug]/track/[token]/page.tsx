@@ -1,15 +1,14 @@
+import Link from 'next/link'
 import {notFound} from 'next/navigation'
 import type {Metadata} from 'next'
 import {Header,Footer} from '@/components/header'
-import {Tracking} from '@/components/tracking'
 import {track} from '@/server/orders'
-import {locale} from '@/i18n/config'
 import {slug as slugSchema} from '@/lib/schemas'
-export const metadata:Metadata={title:'Track order',robots:{index:false,follow:false},referrer:'no-referrer'}
-export default async function TrackPage({params,searchParams}:{params:Promise<{slug:string;token:string}>;searchParams:Promise<{sent?:string}>}){
- const [{slug,token},{sent},lang]=await Promise.all([params,searchParams,locale()])
+export const metadata:Metadata={title:'Files received',robots:{index:false,follow:false},referrer:'no-referrer'}
+export default async function Receipt({params}:{params:Promise<{slug:string;token:string}>}){
+ const {slug,token}=await params
  if(!slugSchema.safeParse(slug).success)notFound()
- const order=await track(slug,token)
- if(!order)notFound()
- return <><Header simple/><main className="shell page"><Tracking initial={{...order,paidAt:order.paidAt?.toISOString()??null}} slug={slug} token={token} hi={lang==='hi'} sent={sent==='1'}/></main><Footer/></>
+ const receipt=await track(slug,token)
+ if(!receipt)notFound()
+ return <><Header simple/><main className="shell page"><section className="card stack"><h1>Files received</h1><p>{receipt.shop.name} received {receipt._count.files} file(s).</p><strong>{receipt.code}</strong><Link className="button primary" href={'/'+slug}>Send more files</Link></section></main><Footer/></>
 }

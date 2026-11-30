@@ -1,12 +1,11 @@
 import {crc32} from 'node:zlib'
 import {PDFDocument,rgb} from 'pdf-lib'
-import sharp from 'sharp'
 export async function documents(){
  const document=await PDFDocument.create(),page=document.addPage()
  page.drawText('Print Hub smoke test', {x:38,y:page.getHeight()-52,size:18,color:rgb(.15,.2,.25)})
  page.drawRectangle({x:38,y:page.getHeight()-100,width:70,height:28,color:rgb(.1,.7,.9)})
  const pdf=Buffer.from(await document.save())
- const png=await sharp({create:{width:24,height:16,channels:3,background:'#00aeef'}}).png().toBuffer()
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')
  return {pdf,png,docx:docx()}
 }
 function docx(){

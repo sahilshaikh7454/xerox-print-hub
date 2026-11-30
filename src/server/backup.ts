@@ -3,8 +3,6 @@ import {createReadStream} from 'node:fs'
 import {mkdir,readdir,rename,rm,stat} from 'node:fs/promises'
 import {basename,join} from 'node:path'
 import {randomUUID} from 'node:crypto'
-import {S3Client} from '@aws-sdk/client-s3'
-import {Upload} from '@aws-sdk/lib-storage'
 import {env} from '@/lib/env'
 import {orderDay} from '@/lib/print'
 
@@ -61,6 +59,7 @@ export async function createBackup(mode:'daily'|'rollback'|'scratch'='daily'){
   await rename(temp,file)
   if(mode==='daily'){
    if(config.S3_BACKUP_BUCKET){
+    const [{S3Client},{Upload}]=await Promise.all([import('@aws-sdk/client-s3'),import('@aws-sdk/lib-storage')])
     const s3=new S3Client({region:config.S3_REGION})
     try{await new Upload({client:s3,params:{Bucket:config.S3_BACKUP_BUCKET,Key:'printhub/'+basename(name),Body:createReadStream(file),ContentType:'application/octet-stream',ServerSideEncryption:'AES256'}}).done()}
     finally{s3.destroy()}

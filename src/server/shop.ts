@@ -1,6 +1,5 @@
 import {randomUUID} from 'node:crypto'
 import {rm} from 'node:fs/promises'
-import sharp from 'sharp'
 import {z} from 'zod'
 import {db} from './db'
 import {shopAccess} from './access'
@@ -24,14 +23,7 @@ export async function shopApi(request:Request,path:string[]){
  if(action==='profile'){
   const {shop}=await shopAccess(false)
   const value=profile.parse(await data(request))
-  const keys=value.prices.map(p=>[p.paper,p.color,p.sides].join(':'))
-  if(new Set(keys).size!==16||keys.length!==16)throw new Problem(400,'Enter one rate for every print combination.')
-  const {prices,addons,...details}=value
-  await db.$transaction([
-   db.shop.update({where:{id:shop.id},data:details}),
-   db.priceRule.deleteMany({where:{shopId:shop.id}}),db.priceRule.createMany({data:prices.map(price=>({...price,shopId:shop.id}))}),
-   db.shopAddon.deleteMany({where:{shopId:shop.id}}), db.shopAddon.createMany({data:addons.map(addon=>({...addon,shopId:shop.id}))}),
-  ])
+  await db.shop.update({where:{id:shop.id},data:value})
   return json({ok:true})
  }
  if(action==='open'){
@@ -46,6 +38,7 @@ export async function shopApi(request:Request,path:string[]){
   const file=await receiveFile(request,2*1024*1024)
   const output=join(await temporaryDir(),randomUUID()+'.png'), key='logos/'+randomUUID()+'.png'
   try {
+   const {default:sharp}=await import('sharp')
    const image=sharp(file.path,{limitInputPixels:6_000_000})
    const {format}=await image.metadata().catch(()=>({format:''}))
    if(!['jpeg','png','webp'].includes(format??''))throw new Problem(415,'Choose a JPG, PNG or WebP logo.')

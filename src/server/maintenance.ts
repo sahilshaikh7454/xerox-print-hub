@@ -16,7 +16,7 @@ export async function purgeOrder(id:string,shopId?:string){
  })
  return true
 }
-export async function cleanup(take=100) {
+export async function cleanup(take=250,sweep=false) {
  const now=new Date()
  const expired=await db.order.findMany({where:{filesPurgedAt:null,purgeAfter:{lte:now}},orderBy:{purgeAfter:'asc'},take,select:{id:true}})
  let purged=0
@@ -28,6 +28,7 @@ export async function cleanup(take=100) {
    await removeDocument(file.storageKey,file.convertedKey)
   }
  }
+ if(!sweep)return {purged,abandoned:stale.length}
  const objects=await staleLocalObjects(new Date(Date.now()-3*HOUR))
  for(let i=0;i<objects.length;i+=100){
   const keys=objects.slice(i,i+100)
@@ -52,21 +53,6 @@ export async function expireShops(){
  })
  return {expired:shops.length}
 }
-export async function recoverJobs(){
- const stale={status:'PROCESSING' as const,lockedAt:{lt:new Date(Date.now()-600000)}}
- return db.$transaction(async tx=>{
-  const exhausted=await tx.job.findMany({where:{...stale,attempts:{gte:3}},take:100,select:{id:true,uploadId:true}})
-  let failed=0
-  for(const job of exhausted){
-   if((await tx.job.updateMany({where:{id:job.id,...stale},data:{status:'FAILED',lease:null,lockedAt:null}})).count){
-    await tx.upload.updateMany({where:{id:job.uploadId},data:{status:'CONVERSION_FAILED',error:'Document preparation did not finish. Try exporting a new PDF copy.'}})
-    failed++
-   }
-  }
-  const updated=await tx.job.updateMany({where:{...stale,attempts:{lt:3}},data:{status:'QUEUED',lease:null,lockedAt:null,runAfter:new Date()}})
-  return {requeued:updated.count,failed}
- })
-}
 export async function prune(){
  const now=new Date()
  await db.$transaction([
@@ -88,6 +74,6 @@ export async function recordRun(name:string,operation:()=>Promise<unknown>){
  }
 }
 export const tasks={
- cleanup,expiry:expireShops,recover:recoverJobs,prune,
+ cleanup,expiry:expireShops,prune,
  async disk(){const stats=await disk();if(stats.used>=.92)throw Error('Disk full');return stats},
 }

@@ -1,13 +1,8 @@
 import type {Metadata} from 'next'
-import localFont from 'next/font/local'
 import {locale} from '@/i18n/config'
 import './globals.css'
 import './work.css'
 import './light-ui.css'
-const headings=localFont({src:'../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2',variable:'--heading',display:'swap',weight:'200 800'})
-const body=localFont({src:'../../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',variable:'--body',display:'swap',weight:'200 800'})
-const mono=localFont({src:'../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2',variable:'--mono',display:'swap',weight:'100 800',preload:false})
-const hindi=localFont({src:'../../node_modules/@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2',variable:'--hindi',display:'swap',weight:'100 900',preload:false})
 const metadata:Metadata={
   title:{default:'Xerox Print Hub | Scan, send and print',template:'%s | Xerox Print Hub'},
   description:'Give your print shop a QR code, a customer upload link and a live print queue.',
@@ -19,5 +14,5 @@ export async function generateMetadata():Promise<Metadata>{
 }
 export default async function RootLayout({children}:{children:React.ReactNode}) {
   const lang=await locale()
-  return <html lang={lang} data-theme="light" className={[headings.variable,body.variable,mono.variable,hindi.variable].join(' ')}><body>{children}</body></html>
+  return <html lang={lang} data-theme="light"><body>{children}</body></html>
 }

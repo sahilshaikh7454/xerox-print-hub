@@ -170,6 +170,7 @@ model Order {
   events          OrderEvent[]
   @@unique([shopId, day, dailySeq])
   @@index([shopId, status, createdAt])
+  @@index([shopId, filesPurgedAt, createdAt])
   @@index([shopId, createdAt])
   @@index([createdAt])
   @@index([purgeAfter, filesPurgedAt])

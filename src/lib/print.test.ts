@@ -1,14 +1,18 @@
 import {describe,it,expect} from 'vitest'
-import {defaultPrices,orderDay,pageIndices,quote} from './print'
-import {options,signup} from './schemas'
-describe('print options and pricing',()=>{
- it('de-duplicates ranges in the selected order',()=>expect(pageIndices('3,1-3, 5',5)).toEqual([2,0,1,4]))
- it('rejects invalid and out-of-range pages',()=>{
-  for(const range of ['0','1-8','4-2','2.5','3,','-3'])expect(()=>pageIndices(range,5)).toThrow()
+import {orderDay} from './print'
+import {orderInput,orderAction,signup} from './schemas'
+describe('file inbox validation',()=>{
+ it('accepts files without a customer name or phone',()=>{
+  const result=orderInput.parse({slug:'test-shop',batch:'9d1c9061-03ac-4af7-bdf3-ed58a4cc02aa',consent:true,files:[{id:'8d1c9061-03ac-4af7-bdf3-ed58a4cc02aa'}]})
+  expect(result.customerName).toBe('')
  })
- it('charges printed sides after layout, times copies',()=>{
-  const result=quote(5,options.parse({copies:2,color:'color',sides:'double',perSheet:2,range:'1-5'}),defaultPrices)
-  expect(result).toEqual({pages:6,amount:6000,colorPages:6})
+ it('rejects removed payment and print-status actions',()=>{
+  expect(orderAction.safeParse({action:'pay',method:'CASH'}).success).toBe(false)
+  expect(orderAction.safeParse({action:'status',status:'PRINTING'}).success).toBe(false)
+  expect(orderAction.safeParse({action:'purge'}).success).toBe(true)
+ })
+ it('requires at least one file and consent',()=>{
+  expect(orderInput.safeParse({slug:'test-shop',batch:'9d1c9061-03ac-4af7-bdf3-ed58a4cc02aa',consent:false,files:[]}).success).toBe(false)
  })
  it('rolls the counter at midnight in India',()=>{
   expect(orderDay(new Date('2026-11-29T18:29:59Z'))).toBe('2026-11-29')

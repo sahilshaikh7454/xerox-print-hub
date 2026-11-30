@@ -9,7 +9,7 @@ export function Brand() {
 export async function Header({simple=false}:{simple?:boolean}) {
   const [t,lang]=await Promise.all([common(),locale()])
   return <header className="top"><div className="shell top-inner"><Brand/>
-    {!simple&&<nav className="marketing-nav" aria-label="Site"><Link href="/#how">{t('how')}</Link><Link href="/#features">{t('features')}</Link><Link href="/#faq">FAQ</Link></nav>}
+    {!simple&&<nav className="marketing-nav" aria-label="Site"><Link href="/#how">{t('how')}</Link><Link href="/#faq">FAQ</Link></nav>}
     <div className="row header-controls"><Controls lang={lang}/>{!simple&&<Link href="/login" className="button soft small">{t('signIn')}</Link>}</div>
   </div></header>
 }

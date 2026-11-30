@@ -2,169 +2,147 @@ import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
 import {db} from '../src/server/db'
 import {env} from '../src/lib/env'
-import {storage} from '../src/server/storage'
-import {documents as makeDocuments} from '../deploy/fixtures'
-import {PDFDocument} from 'pdf-lib'
-const pass='Testing-print-shop-42!'
-const base=process.env.E2E_BASE_URL||process.env.APP_URL||'http://localhost:3000'
-const origin=new URL(base).origin
-const originHeader={origin}
+import {documents} from '../deploy/fixtures'
+const password='Testing-print-shop-42!'
+const base=process.env.E2E_BASE_URL||process.env.APP_URL||'http://localhost:3000',origin=new URL(base).origin
 const created:string[]=[]
+async function signin(page:Page,email:string,pass:string,admin=false){
+ await page.goto(admin?'/login?role=admin':'/login')
+ await page.getByLabel(admin?'Email address':'Email or shop link').fill(email)
+ await page.getByLabel('Password',{exact:true}).fill(pass)
+ await page.locator('form').getByRole('button',{name:'Sign in',exact:true}).click()
+ await expect(page).toHaveURL(new RegExp((admin?'/admin':'/dashboard')+'$'),{timeout:60000})
+}
 test.afterAll(async()=>{
- const rows=await db.upload.findMany({where:{shop:{owner:{email:{in:created}}}},select:{storageKey:true,convertedKey:true}})
- for(const row of rows)for(const key of [row.storageKey,row.convertedKey])if(key)await storage().remove(key).catch(()=>{})
  await db.user.deleteMany({where:{email:{in:created},role:'SHOPKEEPER'}})
  await db.$disconnect()
 })
-async function signin(page:Page,email:string,password:string,admin=false){
- await page.goto(admin?'/login?role=admin':'/login')
- if(new URL(page.url()).pathname===(admin?'/admin':'/dashboard'))return
- const form=page.locator('form')
- await form.getByLabel(admin?'Email address':'Email or shop link').fill(email)
- await form.getByLabel('Password',{exact:true}).fill(password)
- await form.getByRole('button',{name:'Sign in',exact:true}).click()
- await expect(page).toHaveURL(new RegExp((admin?'/admin':'/dashboard')+'$'),{timeout:120000})
-}
-test('public pages stay light on mobile and respect locale',async({browser})=>{
- const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'})
+test('public pages stay light, full width and usable on small screens',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,colorScheme:'dark'})
  await context.addCookies([{name:'print_theme',value:'dark',url:origin}])
- const page=await context.newPage(),failures:string[]=[]
- page.on('pageerror',error=>failures.push(error.message))
- page.on('console',message=>{if(message.type()==='error')failures.push(message.text())})
+ const page=await context.newPage(),errors:string[]=[]
+ page.on('pageerror',e=>errors.push(e.message))
  for(const [path,heading] of [['/','Your print shop, made simple.'],['/login','Welcome back'],['/privacy','Privacy'],['/terms','Terms of use']]){
-  expect((await page.goto(path))?.status(),path).toBe(200)
+  expect((await page.goto(path))?.status()).toBe(200)
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
   expect(await page.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(390)
  }
  await expect(page.locator('html')).toHaveAttribute('data-theme','light')
  await page.getByRole('button',{name:'Switch to Hindi'}).click()
  await expect(page.getByRole('heading',{name:'उपयोग की शर्तें'})).toBeVisible()
- expect(failures).toEqual([])
- const health=await context.request.get('/api/health')
- expect((await health.json()).ok).toBe(true)
+ expect(errors).toEqual([])
  await context.close()
 })
-test('shop signup, order tracking, conversions, access controls and retention',async({browser})=>{
- const fixture=await makeDocuments()
- const id=randomUUID().slice(0,8),slug='e2e-print-'+id,email=slug+'@example.test',other=slug+'-b',otherEmail=other+'@example.test'
- const admin=await browser.newContext(),owner=await browser.newContext(),customer=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),tenant=await browser.newContext()
- const lead=await admin.newPage(),desk=await owner.newPage(),mobile=await customer.newPage(),shopB=await tenant.newPage()
- created.push(email,otherEmail)
- const conf=env()
- await signin(lead,conf.ADMIN_EMAIL,conf.ADMIN_PASSWORD,true)
- const deep=await admin.request.get('/api/health/deep')
- expect((await deep.json()).ok).toBe(true)
- await desk.goto('/login?mode=signup')
- const form=desk.locator('form')
- await form.getByLabel('Full name').fill('Test Operator')
- await form.getByLabel('Shop name').fill('Test Print Shop')
- await form.getByLabel('Shop link').fill(slug)
- await expect(form.getByText('Available',{exact:true})).toBeVisible({timeout:10000})
- await form.getByLabel('Email address').fill(email)
- await form.getByLabel('Password',{exact:true}).fill(pass)
- await form.getByRole('button',{name:'Create shop',exact:true}).click()
- await expect(desk).toHaveURL(/\/dashboard$/, {timeout:120000})
- const info=await db.shop.findUniqueOrThrow({where:{slug}})
- await desk.goto('/dashboard/poster')
- const poster=await owner.request.get('/api/poster/'+slug+'?format=pdf')
- expect(poster.ok()).toBeTruthy()
- expect((await PDFDocument.load(await poster.body())).getPageCount()).toBe(1)
- if(info.status==='PENDING'){
+test('simple uploads, live inbox, private original files, removed workflows and retention',async({browser})=>{
+ const conf=env(),fixture=await documents(),slug='e2e-'+randomUUID().slice(0,8),email=slug+'@example.test'
+ const admin=await browser.newContext(),owner=await browser.newContext({viewport:{width:1440,height:1000}}),customer=await browser.newContext({viewport:{width:390,height:844}}),tenant=await browser.newContext()
+ const lead=await admin.newPage(),desk=await owner.newPage(),mobile=await customer.newPage(),other=await tenant.newPage()
+ created.push(email,slug+'-b@example.test')
+ try{
+  await signin(lead,conf.ADMIN_EMAIL,conf.ADMIN_PASSWORD,true)
+  await desk.goto('/login?mode=signup')
+  const form=desk.locator('form')
+  await form.getByLabel('Full name').fill('Test Operator')
+  await form.getByLabel('Shop name').fill('Simple Print Shop')
+  await form.getByLabel('Shop link').fill(slug)
+  await expect(form.getByText('Available',{exact:true})).toBeVisible()
+  await form.getByLabel('Email address').fill(email)
+  await form.getByLabel('Password',{exact:true}).fill(password)
+  await form.getByRole('button',{name:'Create shop',exact:true}).click()
+  await expect(desk).toHaveURL(/\/dashboard$/,{timeout:60000})
+  const shop=await db.shop.findUniqueOrThrow({where:{slug}})
+  if(shop.status==='PENDING'){
+   expect((await admin.request.post('/api/admin/shops/'+shop.id,{headers:{origin},data:{action:'status',status:'ACTIVE'}})).ok()).toBe(true)
+   await signin(desk,email,password)
+  }
+  await desk.goto('/dashboard')
+  await expect(desk.getByText('Live updates',{exact:true})).toBeVisible()
   await mobile.goto('/'+slug)
-  await expect(mobile.getByText('This shop is not live yet')).toBeVisible()
-  await lead.goto('/admin/shops/'+info.id)
-  await lead.getByRole('button',{name:'Approve shop'}).click()
-  await expect(lead.getByRole('status').filter({hasText:'Shop updated.'})).toBeVisible()
-  await signin(desk,email,pass)
+  await expect(mobile.getByLabel('Name (optional)')).not.toHaveAttribute('required')
+  await expect(mobile.getByLabel('Phone (optional)')).not.toHaveAttribute('required')
+  expect(await mobile.locator('body').innerText()).not.toMatch(/Estimated total|Print settings|Print options|Paid|Unpaid/)
+  const uploadReplies:Record<string,unknown>[]=[]
+  mobile.on('response',async response=>{if(response.url().includes('/api/upload?')&&response.request().method()==='POST')uploadReplies.push(await response.json())})
+  await mobile.getByLabel('Upload documents').setInputFiles([
+   {name:'one.pdf',mimeType:'application/pdf',buffer:fixture.pdf},
+   {name:'photo.png',mimeType:'image/png',buffer:fixture.png},
+   {name:'letter.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:fixture.docx},
+  ])
+  await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeEnabled({timeout:20000})
+  expect(uploadReplies).toHaveLength(3)
+  expect(uploadReplies.every(row=>row.status==='READY')).toBe(true)
+  const sent=mobile.waitForResponse(response=>response.url().endsWith('/api/orders')&&response.request().method()==='POST')
+  await mobile.getByRole('button',{name:'Send to shop'}).click()
+  const response=await sent,receipt=await response.json()
+  expect(response.status()).toBe(201)
+  expect(receipt).not.toHaveProperty('amount')
+  await expect(mobile.getByRole('heading',{name:'Files sent!'})).toBeVisible()
+  await expect(desk.getByText('one.pdf',{exact:true})).toBeVisible({timeout:4000})
+  const group=desk.locator('.inbox-group').filter({hasText:receipt.code})
+  await expect(group.getByRole('heading',{name:'Walk-in customer'})).toBeVisible()
+  await expect(group.getByRole('button',{name:'Open / print'})).toHaveCount(2)
+  await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
+  const order=await db.order.findUniqueOrThrow({where:{trackingToken:receipt.trackingToken},include:{files:true}})
+  expect(await db.job.count({where:{uploadId:{in:order.files.map(file=>file.id)}}})).toBe(0)
+  expect(order.files.every(file=>file.convertedKey===null)).toBe(true)
+  const pdf=order.files.find(file=>file.mime==='application/pdf')!,office=order.files.find(file=>file.mime.includes('wordprocessingml'))!
+  const link=(await (await owner.request.get('/api/file-link/'+pdf.id)).json()).url
+  const raw=await owner.request.get(link)
+  expect(raw.headers()['content-type']).toBe('application/pdf')
+  expect((await raw.body()).equals(fixture.pdf)).toBe(true)
+  const invalid=new URL(link,origin);invalid.searchParams.set('expires','1')
+  expect((await owner.request.get(invalid.href)).status()).toBe(403)
+  expect((await owner.request.get('/api/file-link/'+office.id)).status()).toBe(415)
+  const download=(await (await owner.request.get('/api/file-link/'+office.id+'?mode=download')).json()).url
+  expect((await (await owner.request.get(download)).body()).equals(fixture.docx)).toBe(true)
+  // Real original bytes are verified above. Headless Chromium cannot display
+  // the native PDF viewer; stub only that document surface to test navigation.
+  await owner.route('**/api/file/**',async route=>{
+   if(route.request().resourceType()==='document')await route.fulfill({contentType:'text/html',body:'<!doctype html><title>File viewer navigation test</title>'})
+   else await route.continue()
+  })
+  const popupPromise=desk.waitForEvent('popup')
+  await group.getByRole('button',{name:'Open / print'}).first().click()
+  const popup=await popupPromise
+  await expect.poll(()=>popup.url()).toContain('/api/file/')
+  await popup.close()
+  const detail=await (await owner.request.get('/api/orders/'+order.id)).json()
+  for(const field of ['status','amount','paidAt','totalPages','paymentMethod'])expect(detail).not.toHaveProperty(field)
+  for(const data of [{action:'pay',method:'CASH'},{action:'status',status:'PRINTING'}])expect((await owner.request.patch('/api/orders/'+order.id,{headers:{origin},data})).status()).toBe(400)
+  expect((await tenant.request.post('/api/signup',{headers:{origin},data:{fullName:'Second Owner',name:'Second Shop',slug:slug+'-b',email:slug+'-b@example.test',password}})).status()).toBe(201)
+  const second=await db.shop.findUniqueOrThrow({where:{slug:slug+'-b'}})
+  if(second.status==='PENDING')await admin.request.post('/api/admin/shops/'+second.id,{headers:{origin},data:{action:'status',status:'ACTIVE'}})
+  await signin(other,slug+'-b@example.test',password)
+  for(const path of ['/api/orders/'+order.id,'/api/file-link/'+pdf.id,link])expect([403,404]).toContain((await tenant.request.get(path)).status())
+  expect((await admin.request.get('/api/file-link/'+pdf.id)).status()).toBe(403)
+  await desk.goto('/dashboard/settings')
+  expect(await desk.locator('main').innerText()).not.toMatch(/Price list|Minimum charge|UPI|Require customer phone|Order add-ons/)
+  await lead.goto('/admin/orders')
+  expect(await lead.locator('main').innerText()).not.toMatch(/Unpaid|Payment|Printed sides/)
+  await mobile.getByRole('button',{name:'Send more files'}).click()
+  await mobile.getByLabel('Name (optional)').fill('Named customer')
+  await mobile.getByLabel('Phone (optional)').fill('9876543210')
+  await mobile.getByLabel('Upload documents').setInputFiles({name:'second.pdf',mimeType:'application/pdf',buffer:fixture.pdf})
+  await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeEnabled()
+  await mobile.getByRole('button',{name:'Send to shop'}).click()
+  await expect(mobile.getByRole('heading',{name:'Files sent!'})).toBeVisible()
+  await desk.goto('/dashboard')
+  const named=desk.locator('.inbox-group').filter({hasText:'Named customer'})
+  await expect(named.getByText('second.pdf',{exact:true})).toBeVisible()
+  desk.once('dialog',dialog=>void dialog.accept())
+  await named.getByRole('button',{name:'Clear files'}).click()
+  await expect(named).toHaveCount(0)
+  // Existing retention and immediate deactivation remain enforced.
+  await admin.request.post('/api/admin/shops/'+shop.id,{headers:{origin},data:{action:'status',status:'INACTIVE'}})
+  expect((await owner.request.get('/api/shop/queue')).status()).toBe(401)
+  await mobile.reload()
+  await expect(mobile.getByText('This shop is temporarily unavailable')).toBeVisible()
+  await db.order.update({where:{id:order.id},data:{purgeAfter:new Date(0)}})
+  expect((await admin.request.post('/api/cron/cleanup',{headers:{'x-cron-secret':conf.CRON_SECRET}})).ok()).toBe(true)
+  const cleared=await db.order.findUniqueOrThrow({where:{id:order.id},include:{files:true}})
+  expect(cleared.filesPurgedAt).not.toBeNull()
+  expect(cleared.files.every(file=>file.storageKey===null)).toBe(true)
+ }finally{
+  await Promise.all([admin.close(),owner.close(),customer.close(),tenant.close()])
  }
- await desk.goto('/dashboard')
- await expect(desk.getByText('Live queue',{exact:true})).toBeVisible({timeout:120000})
- await mobile.goto('/'+slug)
- const defaults=mobile.getByRole('region',{name:'Default print settings'})
- await defaults.getByLabel('Copies',{exact:true}).fill('2')
- const files=[
-  {name:'one.pdf',mimeType:'application/pdf',buffer:fixture.pdf},
-  {name:'photo.png',mimeType:'image/png',buffer:fixture.png},
-  ...(process.env.E2E_SKIP_OFFICE==='1'?[]:[{name:'letter.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:fixture.docx}]),
- ]
- await mobile.getByLabel('Upload documents').setInputFiles(files)
- await expect(mobile.getByRole('button',{name:'Print options for one.pdf'})).toBeVisible({timeout:60000})
- await expect(mobile.getByRole('button',{name:'Print options for photo.png'})).toBeVisible({timeout:60000})
- if(files.length===3)await expect(mobile.getByRole('button',{name:'Print options for letter.docx'})).toBeVisible({timeout:90000})
- await expect(mobile.locator('.file-settings-summary').first()).toContainText('2 copies')
- await defaults.getByLabel('Copies',{exact:true}).fill('1')
- for(const summary of await mobile.locator('.file-settings-summary').all())await expect(summary).toContainText('1 copy')
- await mobile.getByRole('button',{name:'Print options for one.pdf'}).click()
- const printOptions=mobile.getByRole('dialog')
- await printOptions.getByLabel('Copies',{exact:true}).fill('2')
- await printOptions.getByText('More options',{exact:true}).click()
- await printOptions.getByLabel('Page range',{exact:true}).fill('1')
- await mobile.getByRole('button',{name:'Done',exact:true}).click()
- await mobile.getByRole('button',{name:'Print options for photo.png'}).click()
- await printOptions.getByLabel('Colour',{exact:true}).selectOption('color')
- await mobile.getByRole('button',{name:'Done',exact:true}).click()
- await mobile.getByLabel('Your name').fill('Test Customer')
- await mobile.getByRole('checkbox').check()
- const submitted=mobile.waitForResponse(response=>new URL(response.url()).pathname==='/api/orders'&&response.request().method()==='POST')
- await mobile.getByRole('button',{name:'Send to shop'}).click()
- const response=await submitted
- expect(response.status(),await response.text()).toBe(201)
- const placed=await response.json()
- expect(placed.amount).toBe(files.length===3?1600:1400)
- await expect(desk.getByRole('button',{name:new RegExp(placed.code)})).toBeVisible({timeout:3000})
- await expect(mobile.getByRole('heading',{name:placed.code})).toBeVisible()
- const order=await db.order.findUniqueOrThrow({where:{trackingToken:placed.trackingToken},include:{files:true}})
- await desk.getByRole('button',{name:new RegExp(placed.code)}).click()
- await expect(desk.getByRole('dialog')).toBeVisible()
- await expect(desk.getByRole('dialog').getByText('one.pdf')).toBeVisible()
- await desk.getByRole('button',{name:'Preview',exact:true}).first().click()
- await expect(desk.getByTitle('Private file preview')).toBeVisible()
- const file=(await (await owner.request.get('/api/file-link/'+order.files[0].id)).json()).url as string
- expect((await owner.request.get(file)).ok()).toBeTruthy()
- const expired=new URL(file,origin);expired.searchParams.set('expires','1')
- expect((await owner.request.get(expired.href)).status()).toBe(403)
- expect((await admin.request.get('/api/file-link/'+order.files[0].id)).status()).toBe(403)
- await desk.getByRole('link',{name:'Print all files'}).click()
- await expect(desk.getByRole('heading',{name:'Print '+placed.code})).toBeVisible()
- const print=await owner.request.get('/api/print/'+order.id)
- expect(print.ok(),await print.text().catch(()=> '')).toBeTruthy()
- expect((await PDFDocument.load(await print.body())).getPageCount()).toBe(files.length)
- // The real PDF is verified above. Headless browsers cannot open the native
- // PDF print viewer, so simulate that surface while testing the order actions.
- await desk.addInitScript(()=>{window.print=()=>{}})
- await desk.route('**/api/print/'+order.id,async route=>{
-  if(route.request().resourceType()==='document')await route.fulfill({contentType:'text/html',body:'<!doctype html><title>Print viewer test</title>'})
-  else await route.continue()
- })
- await desk.getByRole('button',{name:'Print now'}).click()
- await expect(desk.getByRole('button',{name:'Mark ready'})).toBeVisible()
- await desk.getByRole('button',{name:'Mark ready'}).click()
- await expect(mobile.locator('[aria-current=step]')).toHaveText('Ready',{timeout:6500})
- await desk.getByRole('link',{name:'Back to order'}).click()
- await desk.getByRole('button',{name:'Paid · cash'}).click()
- await expect(desk.getByText('Paid · Cash')).toBeVisible()
- await desk.getByRole('button',{name:'Mark collected'}).click()
- await expect(mobile.locator('[aria-current=step]')).toHaveText('Collected',{timeout:6500})
- const signup=await tenant.request.post('/api/signup',{headers:originHeader,data:{fullName:'Second Operator',name:'Second Shop',slug:other,email:otherEmail,password:pass}})
- expect(signup.status()).toBe(201)
- const shop=await db.shop.findUniqueOrThrow({where:{slug:other}})
- if(shop.status==='PENDING')expect((await admin.request.post('/api/admin/shops/'+shop.id,{headers:originHeader,data:{action:'status',status:'ACTIVE'}})).ok()).toBeTruthy()
- await signin(shopB,otherEmail,pass)
- for(const endpoint of ['/api/orders/'+order.id,'/api/print/'+order.id,'/api/file-link/'+order.files[0].id,file]){
-  expect([403,404],endpoint).toContain((await tenant.request.get(endpoint)).status())
- }
- await lead.goto('/admin/shops/'+info.id)
- await lead.getByRole('button',{name:'Deactivate',exact:true}).click()
- await expect(lead.getByRole('status').filter({hasText:'Shop updated.'})).toBeVisible()
- await mobile.goto('/'+slug)
- await expect(mobile.getByText('This shop is temporarily unavailable')).toBeVisible()
- await expect.poll(async()=>(await owner.request.get('/api/shop/queue')).status(),{timeout:4500}).toBe(401)
- await lead.getByRole('button',{name:'Activate',exact:true}).click()
- await expect(lead.getByRole('status').filter({hasText:'Shop updated.'})).toBeVisible()
- await db.order.update({where:{id:order.id},data:{purgeAfter:new Date(0)}})
- expect((await admin.request.post('/api/cron/cleanup',{headers:{'x-cron-secret':conf.CRON_SECRET}})).ok()).toBeTruthy()
- const purged=await db.order.findUniqueOrThrow({where:{id:order.id},include:{files:true}})
- expect(purged.filesPurgedAt).toBeTruthy()
- expect(purged.files.every(item=>!item.storageKey&&!item.convertedKey)).toBeTruthy()
- await Promise.all([admin.close(),owner.close(),customer.close(),tenant.close()])
 })
