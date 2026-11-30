@@ -4,9 +4,9 @@ import './globals.css'
 import './work.css'
 import './light-ui.css'
 const metadata:Metadata={
-  title:{default:'Xerox Print Hub | Scan, send and print',template:'%s | Xerox Print Hub'},
+  title:{default:'Print Hub | Scan, send and print',template:'%s | Print Hub'},
   description:'Give your print shop a QR code, a customer upload link and a live print queue.',
-  openGraph:{title:'Xerox Print Hub',description:'From your customer’s phone to your print queue.'},
+  openGraph:{title:'Print Hub',description:'From your customer’s phone to your print queue.'},
 }
 export async function generateMetadata():Promise<Metadata>{
  const origin=process.env.APP_URL||(process.env.DOMAIN?'https://'+process.env.DOMAIN:'http://localhost:3000')

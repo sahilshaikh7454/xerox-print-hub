@@ -25,5 +25,5 @@ export default async function CustomerShop({params}:{params:Promise<{slug:string
   <section className="card customer-shop stack"><div className="row"><div className="shop-icon">{shop.logoKey&&status==='ACTIVE'&&!conf.maintenance?<Image src={'/api/logo/'+slug} alt="" width={54} height={54} unoptimized/>:<Store size={26}/>}</div><div><h1>{shop.name}</h1><span className={'pill '+(open?'active':'inactive')}>{open?t('Accepting uploads','फ़ाइलें भेज सकते हैं'):t('Closed','बंद')}</span></div></div>
   {(shop.address||shop.phone)&&<div className="row wrap shop-contact">{shop.address&&<p className="row"><MapPin size={17}/>{shop.address}</p>}{shop.phone&&<a className="row link" href={'tel:'+shop.phone}><Phone size={16}/>{shop.phone}</a>}</div>}{shop.greeting&&status==='ACTIVE'&&<p>{shop.greeting}</p>}</section>
   {open?<CustomerUpload slug={slug} hi={l==='hi'} maxFiles={e.MAX_FILES_PER_ORDER} maxMb={Math.min(conf.maxFileMb,prefs.maxFileMb,e.MAX_FILE_MB)} allowed={prefs.allowed.filter(type=>conf.allowed.includes(type))} retention={prefs.retention} sitekey={e.TURNSTILE_SECRET?e.TURNSTILE_SITE_KEY:''}/>:<section className="card stack"><h2>{message}</h2>{prefs.timings.from&&prefs.timings.to&&<p>{t('Usual hours (IST)','सामान्य समय (IST)')} · {prefs.timings.from}–{prefs.timings.to}</p>}</section>}
- </div></main><Footer/></>
+ </div></main><Footer customer/></>
 }

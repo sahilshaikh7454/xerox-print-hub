@@ -1,6 +1,6 @@
 const hindi:Record<string,string>={
  'Platform overview':'प्लेटफ़ॉर्म अवलोकन',
- 'Shop access, order volume and storage across Xerox Print Hub.':'Xerox Print Hub पर दुकान की पहुँच, ऑर्डर और भंडारण।',
+ 'Shop access, order volume and storage across Print Hub.':'Print Hub पर दुकान की पहुँच, ऑर्डर और भंडारण।',
  'Total shops':'कुल दुकानें','Active shops':'सक्रिय दुकानें','Pending approval':'अनुमोदन बाकी','Inactive':'निष्क्रिय','Suspended':'निलंबित','Pending':'लंबित','Active':'सक्रिय',
  'Orders today':'आज के ऑर्डर','Print sides today':'आज की मुद्रित साइड','Original uploads (MB)':'मूल अपलोड (MB)','Shop signups':'नई दुकानें',
  'Top shops this week':'इस हफ़्ते की शीर्ष दुकानें','No orders this week.':'इस हफ़्ते कोई ऑर्डर नहीं है।','Upcoming expiry':'जल्द समाप्त होने वाली पहुँच',

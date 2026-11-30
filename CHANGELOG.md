@@ -1,5 +1,11 @@
 # Changelog
 
+## Print Hub branding and workspace polish — 2026-11-30
+
+- Renamed platform branding to Print Hub, including browser titles, installed app name and deployment screens.
+- Reworked the mobile footer so its links remain aligned and accessible above the upload action bar.
+- Simplified the shop workspace with consistent sharing actions, file controls, spacing and five mobile navigation items with a More menu.
+
 ## Responsive layouts and direct printing — 2026-11-30
 
 - Kept customer Send files controls visible at the bottom of the screen and bounded the selected file list on phones.

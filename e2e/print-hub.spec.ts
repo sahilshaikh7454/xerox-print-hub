@@ -7,6 +7,15 @@ import {documents} from '../deploy/fixtures'
 const password='Testing-print-shop-42!'
 const base=process.env.E2E_BASE_URL||process.env.APP_URL||'http://localhost:3000',origin=new URL(base).origin
 const created:string[]=[]
+async function footerUsable(page:Page){
+ await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
+ const footer=page.getByRole('contentinfo')
+ await expect(footer.getByRole('link',{name:'Print Hub home'})).toBeInViewport({ratio:1})
+ for(const link of await footer.locator('.footer-links a').all()){
+  await expect(link).toBeInViewport({ratio:1})
+  expect(await link.evaluate(element=>{const box=element.getBoundingClientRect();return element.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))})).toBe(true)
+ }
+}
 async function signin(page:Page,email:string,pass:string,admin=false){
  await page.goto(admin?'/login?role=admin':'/login')
  await page.getByLabel(admin?'Email address':'Email or shop link').fill(email)
@@ -27,6 +36,12 @@ test('public pages stay light, full width and usable on small screens',async({br
   expect((await page.goto(path))?.status()).toBe(200)
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
   expect(await page.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(390)
+  await footerUsable(page)
+  await expect(page).not.toHaveTitle(/Xerox/)
+  await page.setViewportSize({width:320,height:800})
+  await footerUsable(page)
+  expect(await page.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.setViewportSize({width:390,height:844})
  }
  await expect(page.locator('html')).toHaveAttribute('data-theme','light')
  await page.getByRole('button',{name:'Switch to Hindi'}).click()
@@ -58,6 +73,16 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   }
   await desk.goto('/dashboard')
   await expect(desk.getByText('Live updates',{exact:true})).toBeVisible()
+  for(const width of [320,390]){
+   await desk.setViewportSize({width,height:844})
+   const nav=desk.getByRole('navigation',{name:'Shop',exact:true})
+   expect(await nav.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+   await desk.getByLabel('More options').click()
+   await expect(nav.getByRole('link',{name:'Help',exact:true})).toBeVisible()
+   await expect(nav.getByRole('button',{name:'Sign out'})).toBeVisible()
+   await desk.getByLabel('More options').click()
+  }
+  await desk.setViewportSize({width:1440,height:1000})
   await mobile.goto('/'+slug)
   await expect(mobile.getByLabel('Name (optional)')).not.toHaveAttribute('required')
   await expect(mobile.getByLabel('Phone (optional)')).not.toHaveAttribute('required')
@@ -78,7 +103,8 @@ test('simple uploads, live inbox, private original files, removed workflows and 
    expect(await mobile.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(width)
   }
   await mobile.setViewportSize({width:390,height:844})
-  await mobile.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
+  await footerUsable(mobile)
+  await mobile.screenshot({path:test.info().outputPath('customer-footer-mobile.png'),fullPage:true})
   await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeInViewport({ratio:1})
   const sent=mobile.waitForResponse(response=>response.url().endsWith('/api/orders')&&response.request().method()==='POST')
   await mobile.getByRole('button',{name:'Send to shop'}).click()
@@ -86,11 +112,17 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   expect(response.status()).toBe(201)
   expect(receipt).not.toHaveProperty('amount')
   await expect(mobile.getByRole('heading',{name:'Files sent!'})).toBeVisible()
+  await footerUsable(mobile)
   await expect(desk.getByText('one.pdf',{exact:true})).toBeVisible({timeout:4000})
   const group=desk.locator('.inbox-group').filter({hasText:receipt.code})
   await expect(group.getByRole('heading',{name:'Walk-in customer'})).toBeVisible()
   await expect(group.getByRole('link',{name:'Print',exact:true})).toHaveCount(2)
   await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
+  for(const width of [320,390,768,1440,1920]){
+   await desk.setViewportSize({width,height:1000})
+   expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)
+   await desk.screenshot({path:test.info().outputPath('inbox-'+width+'.png'),fullPage:true})
+  }
   const order=await db.order.findUniqueOrThrow({where:{trackingToken:receipt.trackingToken},include:{files:true}})
   expect(await db.job.count({where:{uploadId:{in:order.files.map(file=>file.id)}}})).toBe(0)
   expect(order.files.every(file=>file.convertedKey===null)).toBe(true)

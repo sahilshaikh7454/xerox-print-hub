@@ -4,7 +4,7 @@ import {Controls} from './controls'
 import {common,locale} from '@/i18n/config'
 
 export function Brand() {
-  return <Link className="brand" href="/"><span><Layers3 size={23} strokeWidth={2.8}/></span>Xerox<span className="brand-hub">Print Hub</span></Link>
+  return <Link className="brand" href="/" aria-label="Print Hub home"><span aria-hidden="true"><Layers3 size={23} strokeWidth={2.4}/></span><span className="brand-hub">Print Hub</span></Link>
 }
 export async function Header({simple=false}:{simple?:boolean}) {
   const [t,lang]=await Promise.all([common(),locale()])
@@ -13,7 +13,7 @@ export async function Header({simple=false}:{simple?:boolean}) {
     <div className="row header-controls"><Controls lang={lang}/>{!simple&&<Link href="/login" className="button soft small">{t('signIn')}</Link>}</div>
   </div></header>
 }
-export async function Footer() {
+export async function Footer({customer=false}:{customer?:boolean}={}) {
   const t=await common()
-  return <footer className="shell footer"><Brand/><div className="row"><Link href="/privacy">{t('privacy')}</Link><Link href="/terms">{t('terms')}</Link><Link href="/login?role=admin">{t('admin')}</Link></div></footer>
+  return <footer className="shell footer"><Brand/><nav className="footer-links" aria-label="Footer"><Link href="/privacy">{t('privacy')}</Link><Link href="/terms">{t('terms')}</Link>{!customer&&<Link href="/login?role=admin">{t('admin')}</Link>}</nav></footer>
 }

@@ -1,4 +1,4 @@
-# Xerox Print Hub
+# Print Hub
 
 A simple, private file inbox for print shops. Customers choose files and send; name and phone are optional. Shopkeepers open/print, download and clear files. All screens use a full-width light layout. There is no payment, pricing, customer print-settings or print-status workflow.
 

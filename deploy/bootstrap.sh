@@ -194,6 +194,6 @@ if [[ -n $(env_value ADMIN_PASSWORD) ]]; then
   mv .env.new .env
   wait_stack app scheduler
 fi
-printf '\nXerox Print Hub\n  Site: https://%s\n  Admin: https://%s/login?role=admin\n  Email: %s\n' "$DOMAIN" "$DOMAIN" "$ADMIN_EMAIL"
+printf '\nPrint Hub\n  Site: https://%s\n  Admin: https://%s/login?role=admin\n  Email: %s\n' "$DOMAIN" "$DOMAIN" "$ADMIN_EMAIL"
 if [[ -n $admin_password ]]; then printf '  Password (shown once): %s\n' "$admin_password"; fi
 printf '  Shop link: https://%s/your-shop\n  Google redirect: https://%s/api/auth/callback/google\n  Backups: %s/backups\n  Operations: ./deploy/update.sh, ./deploy/logs.sh, ./deploy/status.sh\n' "$DOMAIN" "$DOMAIN" "$data"

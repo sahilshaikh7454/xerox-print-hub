@@ -1,5 +1,5 @@
 [Unit]
-Description=Xerox Print Hub Compose stack
+Description=Print Hub Compose stack
 Requires=docker.service
 Wants=network-online.target
 After=docker.service network-online.target
