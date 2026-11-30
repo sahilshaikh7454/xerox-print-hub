@@ -25,18 +25,18 @@ async function signin(page:Page,email:string,password:string,admin=false){
  await form.getByRole('button',{name:'Sign in',exact:true}).click()
  await expect(page).toHaveURL(new RegExp((admin?'/admin':'/dashboard')+'$'),{timeout:120000})
 }
-test('public pages render on mobile and respect locale and theme',async({browser})=>{
- const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+test('public pages stay light on mobile and respect locale',async({browser})=>{
+ const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'})
+ await context.addCookies([{name:'print_theme',value:'dark',url:origin}])
  const page=await context.newPage(),failures:string[]=[]
  page.on('pageerror',error=>failures.push(error.message))
  page.on('console',message=>{if(message.type()==='error')failures.push(message.text())})
- for(const [path,heading] of [['/','From phone to print queue.'],['/login','Welcome back'],['/privacy','Privacy'],['/terms','Terms of use']]){
+ for(const [path,heading] of [['/','Your print shop, made simple.'],['/login','Welcome back'],['/privacy','Privacy'],['/terms','Terms of use']]){
   expect((await page.goto(path))?.status(),path).toBe(200)
   await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible()
   expect(await page.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(390)
  }
- await page.getByRole('button',{name:'Use dark theme'}).click()
- await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+ await expect(page.locator('html')).toHaveAttribute('data-theme','light')
  await page.getByRole('button',{name:'Switch to Hindi'}).click()
  await expect(page.getByRole('heading',{name:'उपयोग की शर्तें'})).toBeVisible()
  expect(failures).toEqual([])
@@ -80,6 +80,8 @@ test('shop signup, order tracking, conversions, access controls and retention',a
  await desk.goto('/dashboard')
  await expect(desk.getByText('Live queue',{exact:true})).toBeVisible({timeout:120000})
  await mobile.goto('/'+slug)
+ const defaults=mobile.getByRole('region',{name:'Default print settings'})
+ await defaults.getByLabel('Copies',{exact:true}).fill('2')
  const files=[
   {name:'one.pdf',mimeType:'application/pdf',buffer:fixture.pdf},
   {name:'photo.png',mimeType:'image/png',buffer:fixture.png},
@@ -89,12 +91,17 @@ test('shop signup, order tracking, conversions, access controls and retention',a
  await expect(mobile.getByRole('button',{name:'Print options for one.pdf'})).toBeVisible({timeout:60000})
  await expect(mobile.getByRole('button',{name:'Print options for photo.png'})).toBeVisible({timeout:60000})
  if(files.length===3)await expect(mobile.getByRole('button',{name:'Print options for letter.docx'})).toBeVisible({timeout:90000})
+ await expect(mobile.locator('.file-settings-summary').first()).toContainText('2 copies')
+ await defaults.getByLabel('Copies',{exact:true}).fill('1')
+ for(const summary of await mobile.locator('.file-settings-summary').all())await expect(summary).toContainText('1 copy')
  await mobile.getByRole('button',{name:'Print options for one.pdf'}).click()
- await mobile.getByLabel('Copies').fill('2')
- await mobile.getByLabel('Page range').fill('1')
+ const printOptions=mobile.getByRole('dialog')
+ await printOptions.getByLabel('Copies',{exact:true}).fill('2')
+ await printOptions.getByText('More options',{exact:true}).click()
+ await printOptions.getByLabel('Page range',{exact:true}).fill('1')
  await mobile.getByRole('button',{name:'Done',exact:true}).click()
  await mobile.getByRole('button',{name:'Print options for photo.png'}).click()
- await mobile.getByLabel('Colour',{exact:true}).selectOption('color')
+ await printOptions.getByLabel('Colour',{exact:true}).selectOption('color')
  await mobile.getByRole('button',{name:'Done',exact:true}).click()
  await mobile.getByLabel('Your name').fill('Test Customer')
  await mobile.getByRole('checkbox').check()
@@ -122,6 +129,13 @@ test('shop signup, order tracking, conversions, access controls and retention',a
  const print=await owner.request.get('/api/print/'+order.id)
  expect(print.ok(),await print.text().catch(()=> '')).toBeTruthy()
  expect((await PDFDocument.load(await print.body())).getPageCount()).toBe(files.length)
+ // The real PDF is verified above. Headless browsers cannot open the native
+ // PDF print viewer, so simulate that surface while testing the order actions.
+ await desk.addInitScript(()=>{window.print=()=>{}})
+ await desk.route('**/api/print/'+order.id,async route=>{
+  if(route.request().resourceType()==='document')await route.fulfill({contentType:'text/html',body:'<!doctype html><title>Print viewer test</title>'})
+  else await route.continue()
+ })
  await desk.getByRole('button',{name:'Print now'}).click()
  await expect(desk.getByRole('button',{name:'Mark ready'})).toBeVisible()
  await desk.getByRole('button',{name:'Mark ready'}).click()

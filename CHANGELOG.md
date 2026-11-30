@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Switched public pages, customer uploads, shop dashboards and admin screens to a consistent light theme with white cards and blue actions. Saved dark preferences no longer override the light design.
+- Simplified sign-in and shop creation into a single centred form, with Google sign-in shown only when configured.
+- Added visible shared print settings, readable per-file settings and Edit buttons, with advanced settings under More options. Shared changes apply to current files and become defaults for subsequent uploads.
+- Simplified the shop queue into New orders, Printing and Ready tabs on all screen sizes; retained live updates, order actions and English/Hindi support.
+
 ## 1.0.0
 
 - Added email credentials, optional Google onboarding, one-shop ownership, status gates and the administration console.

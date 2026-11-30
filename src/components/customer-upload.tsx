@@ -4,11 +4,12 @@ import {useRouter} from 'next/navigation'
 import Script from 'next/script'
 import Image from 'next/image'
 import Link from 'next/link'
-import {Camera,FileText,Files,Printer,Settings2,Trash2,UploadCloud} from 'lucide-react'
+import {Camera,Check,FileText,Files,Printer,Settings2,ShieldCheck,Trash2,UploadCloud} from 'lucide-react'
 import {AnimatePresence,motion,useReducedMotion} from 'motion/react'
 import {api} from '@/lib/api-client'
 import {money,quote,type Price} from '@/lib/print'
-import {options,papers,type PrintOptions} from '@/lib/schemas'
+import {options,type PrintOptions} from '@/lib/schemas'
+import {PrintOptionsFields} from './print-options'
 
 type State='uploading'|'PROCESSING'|'READY'|'CONVERSION_FAILED'|'failed'
 type UploadItem={id:string;file:File;state:State;progress:number;pages:number|null;error?:string;options:PrintOptions;thumbnail?:string;thumbFailed?:boolean}
@@ -20,6 +21,7 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,phoneRequired,ret
  const t=(en:string,hindi:string)=>hi?hindi:en,router=useRouter()
  const [batch,setBatch]=useState(''),[files,setFiles]=useState<UploadItem[]>([]),[selected,setSelected]=useState<string[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[editing,setEditing]=useState<string|null>(null),[dragging,setDragging]=useState(false)
  const [captcha,setCaptcha]=useState(''),[loaded,setLoaded]=useState(false)
+ const [defaults,setDefaults]=useState<PrintOptions>(()=>options.parse({}))
  const widget=useRef<HTMLDivElement>(null), widgetId=useRef(''), requests=useRef(new Map<string,XMLHttpRequest>()), urls=useRef(new Set<string>()), picker=useRef<HTMLInputElement>(null), camera=useRef<HTMLInputElement>(null), dialog=useRef<HTMLDialogElement>(null)
  const reduce=useReducedMotion()
  useEffect(()=>{const pending=requests.current,objects=urls.current;return()=>{for(const req of pending.values())req.abort();for(const url of objects)URL.revokeObjectURL(url)}},[])
@@ -82,7 +84,7 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,phoneRequired,ret
    if(!file.size||file.size>maxMb*1024*1024){setError(t('A file was empty or exceeded the upload limit.','एक फ़ाइल खाली थी या आकार सीमा से बड़ी थी।'));continue}
    const thumbnail=/^image\/(?:jpeg|png|webp)$/.test(file.type)?URL.createObjectURL(file):undefined
    if(thumbnail)urls.current.add(thumbnail)
-   next.push({id:crypto.randomUUID(),file,thumbnail,state:'uploading',progress:0,pages:null,options:options.parse({})})
+   next.push({id:crypto.randomUUID(),file,thumbnail,state:'uploading',progress:0,pages:null,options:{...defaults}})
   }
   setFiles(current=>[...current,...next])
   for(const item of next)send(item,uploadBatch)
@@ -113,48 +115,49 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,phoneRequired,ret
  }
  const current=files.find(file=>file.id===editing)
  const accept=allowed.flatMap(ext=>ext==='jpg'?['.jpg','.jpeg']:['.'+ext]).join(',')
+ function changeDefaults(patch:Partial<PrintOptions>){
+  setDefaults(previous=>({...previous,...patch}))
+  setFiles(previous=>previous.map(file=>({...file,options:{...file.options,...patch}})))
+ }
  return <form className="stack upload-form" onSubmit={submit}>
-  <section className="card stack">
-   <h2>{t('Add your documents','अपने दस्तावेज़ जोड़ें')}</h2>
+  <ol className="upload-steps" aria-label={t('How to send your files','फ़ाइलें कैसे भेजें')}><li><UploadCloud size={17}/>{t('Choose files','फ़ाइलें चुनें')}</li><li><Settings2 size={17}/>{t('Print settings','प्रिंट सेटिंग')}</li><li><Check size={17}/>{t('Send to shop','दुकान को भेजें')}</li></ol>
+  <section className="card stack upload-section">
+   <div className="row spread"><h2>{t('Choose your files','अपनी फ़ाइलें चुनें')}</h2><small>{files.length}/{maxFiles} {t('files','फ़ाइलें')}</small></div>
    <div className={'dropzone '+(dragging?'dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);add(e.dataTransfer.files)}}>
-    <UploadCloud size={35}/><strong>{t('Choose files or drop them here','फ़ाइलें चुनें या यहाँ छोड़ें')}</strong><small>{allowed.map(ext=>ext.toUpperCase()).join(', ')} · {maxMb} MB {t('per file','प्रति फ़ाइल')}</small>
+    <span className="upload-icon"><UploadCloud size={30}/></span><strong>{t('What would you like to print?','आप क्या प्रिंट करना चाहते हैं?')}</strong><p>{t('Select documents from your phone or computer.','अपने फ़ोन या कंप्यूटर से दस्तावेज़ चुनें।')}</p>
     <div className="row wrap">
      <button className="button primary" type="button" disabled={files.length>=maxFiles} onClick={()=>picker.current?.click()}><Files size={17}/>{t('Choose files','फ़ाइलें चुनें')}</button>
-     {allowed.some(type=>['jpg','png','webp'].includes(type))&&<button className="button soft" type="button" disabled={files.length>=maxFiles} onClick={()=>camera.current?.click()}><Camera size={17}/>{t('Scan with camera','कैमरे से स्कैन करें')}</button>}
+     {allowed.some(type=>['jpg','png','webp'].includes(type))&&<button className="button soft" type="button" disabled={files.length>=maxFiles} onClick={()=>camera.current?.click()}><Camera size={17}/>{t('Take a photo','फ़ोटो लें')}</button>}
     </div>
+    <small>{t('Up to','अधिकतम')} {maxMb} MB {t('per file','प्रति फ़ाइल')} · {t('or drag files here','या फ़ाइलें यहाँ छोड़ें')}</small>
     <input ref={picker} aria-label={t('Upload documents','दस्तावेज़ अपलोड करें')} type="file" multiple accept={accept} className="sr-only" tabIndex={-1} onChange={e=>{if(e.target.files)add(e.target.files);e.target.value=''}}/>
     <input ref={camera} aria-label={t('Camera capture','कैमरा कैप्चर')} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={e=>{if(e.target.files?.length)add(e.target.files);e.target.value=''}}/>
    </div>
+   <details className="accepted-files"><summary>{t('Accepted file types','कौन-सी फ़ाइलें भेज सकते हैं')}</summary><p>{allowed.map(ext=>ext.toUpperCase()).join(', ')}</p></details>
    <AnimatePresence initial={false}>
     {files.map(file=><motion.article key={file.id} initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="upload-file">
      <div className="file-icon">{file.thumbnail||file.state==='READY'&&!file.thumbFailed?<Image src={file.thumbnail??('/api/upload/'+file.id+'?'+new URLSearchParams({slug,batch}))} alt="" width={44} height={49} unoptimized onError={()=>update(file.id,{thumbnail:undefined,thumbFailed:true})}/>:<FileText size={22}/>}</div>
-     <div className="file-meta"><strong>{file.file.name}</strong><small>{file.state==='READY'?file.pages+' '+t('page(s)','पृष्ठ'):file.state==='PROCESSING'?t('Preparing document…','दस्तावेज़ तैयार हो रहा है…'):file.state==='uploading'?t('Uploading','अपलोड हो रहा है')+' '+file.progress+'%':file.error}</small>{['uploading','PROCESSING'].includes(file.state)&&<div className={'feed '+(file.state==='PROCESSING'?'processing':'')} role="progressbar" aria-label={file.state==='PROCESSING'?'Preparing':'Uploading'} aria-valuenow={file.state==='uploading'?file.progress:undefined}><i style={{width:file.progress+'%'}}/></div>}</div>
+     <div className="file-meta"><strong>{file.file.name}</strong><small>{file.state==='READY'?file.pages+' '+t('page(s)','पृष्ठ'):file.state==='PROCESSING'?t('Preparing document…','दस्तावेज़ तैयार हो रहा है…'):file.state==='uploading'?t('Uploading','अपलोड हो रहा है')+' '+file.progress+'%':file.error}</small>{file.state==='READY'&&<small className="file-settings-summary">{file.options.copies} {file.options.copies===1?t('copy','प्रति'):t('copies','प्रतियाँ')} · {file.options.color==='bw'?t('Black & white','काला और सफ़ेद'):t('Colour','रंगीन')} · {file.options.paper} · {file.options.sides==='single'?t('One side','एक तरफ़'):t('Both sides','दोनों तरफ़')}{file.options.range&&<> · {t('Pages','पृष्ठ')} {file.options.range}</>}</small>}{['uploading','PROCESSING'].includes(file.state)&&<div className={'feed '+(file.state==='PROCESSING'?'processing':'')} role="progressbar" aria-label={file.state==='PROCESSING'?'Preparing':'Uploading'} aria-valuenow={file.state==='uploading'?file.progress:undefined}><i style={{width:file.progress+'%'}}/></div>}</div>
      {file.state==='failed'&&<button type="button" onClick={()=>send(file)} className="button soft small">{t('Retry','फिर कोशिश')}</button>}
-     {file.state==='READY'&&<button type="button" className="icon-button" aria-label={t('Print options for ','प्रिंट विकल्प ')+file.file.name} onClick={()=>setEditing(file.id)}><Settings2 size={19}/></button>}
+     {file.state==='READY'&&<button type="button" className="button soft small file-edit" aria-label={t('Print options for ','प्रिंट विकल्प ')+file.file.name} onClick={()=>setEditing(file.id)}><Settings2 size={16}/>{t('Edit','बदलें')}</button>}
      <button type="button" className="icon-button" aria-label={t('Remove ','हटाएँ ')+file.file.name} onClick={()=>void remove(file)}><Trash2 size={17}/></button>
     </motion.article>)}
    </AnimatePresence>
   </section>
-  {!!addons.length&&<section className="card stack"><h2>{t('Add-ons','अतिरिक्त विकल्प')}</h2>{addons.map(addon=><label className="check" key={addon.id}><input type="checkbox" checked={selected.includes(addon.id)} onChange={e=>setSelected(e.target.checked?[...selected,addon.id]:selected.filter(id=>id!==addon.id))}/>{addon.name} · {money(addon.paise)}</label>)}</section>}
-  <section className="card stack"><h2>{t('Your pickup details','प्रिंट लेने की जानकारी')}</h2><div className="two"><label className="field">{t('Your name','आपका नाम')}<input required name="customerName" autoComplete="name" maxLength={80}/></label><label className="field">{phoneRequired?t('Phone number','फ़ोन नंबर'):t('Phone (optional)','फ़ोन (वैकल्पिक)')}<input required={phoneRequired} name="customerPhone" type="tel" autoComplete="tel" maxLength={24}/></label></div>
-   <label className="check"><input required type="checkbox" name="consent"/><span>{t('I agree that my files will be deleted automatically within the shop’s retention period after completion.','मैं सहमत हूँ कि ऑर्डर पूरा होने के बाद दुकान की निर्धारित अवधि में फ़ाइलें अपने आप मिट जाएँगी।')}</span></label>
+  <section className="card stack" aria-label={t('Default print settings','सभी फ़ाइलों की प्रिंट सेटिंग')}><div><h2>{t('How should we print?','प्रिंट कैसे करें?')}</h2><p className="section-help">{t('Changes here apply to all files. Use Edit for a different setting on one file.','यहाँ बदलाव सभी फ़ाइलों पर लागू होगा। किसी एक फ़ाइल के लिए बदलें दबाएँ।')}</p></div><PrintOptionsFields value={defaults} onChange={changeDefaults} hi={hi}/></section>
+  {!!addons.length&&<details className="card optional-extras"><summary>{t('Extra services (optional)','अतिरिक्त सेवाएँ (वैकल्पिक)')}</summary><div>{addons.map(addon=><label className="check" key={addon.id}><input type="checkbox" checked={selected.includes(addon.id)} onChange={e=>setSelected(e.target.checked?[...selected,addon.id]:selected.filter(id=>id!==addon.id))}/>{addon.name} · {money(addon.paise)}</label>)}</div></details>}
+  <section className="card stack"><div><h2>{t('Your details','आपकी जानकारी')}</h2><p className="section-help">{t('So the shop knows who to hand the prints to.','ताकि दुकान को पता हो कि प्रिंट किसे देने हैं।')}</p></div><div className="two pickup-fields"><label className="field">{t('Your name','आपका नाम')}<input required name="customerName" autoComplete="name" maxLength={80} placeholder={t('Enter your name','अपना नाम लिखें')}/></label><label className="field">{phoneRequired?t('Phone number','फ़ोन नंबर'):t('Phone (optional)','फ़ोन (वैकल्पिक)')}<input required={phoneRequired} name="customerPhone" type="tel" autoComplete="tel" maxLength={24} placeholder={t('Mobile number','मोबाइल नंबर')}/></label></div>
+   <label className="check consent"><input required type="checkbox" name="consent"/><span>{t('I agree to share these files with the shop for printing and have them deleted automatically.','मैं प्रिंट के लिए दुकान को फ़ाइलें भेजने और उन्हें अपने आप मिटाने की सहमति देता हूँ।')}</span></label>
    <small>{t('Completed files are kept for '+retention+' hours. Unfinished files are kept for up to 72 hours.','पूर्ण फ़ाइलें '+retention+' घंटे रखी जाती हैं। अधूरी फ़ाइलें 72 घंटे तक रखी जाती हैं।')} <Link className="link" href="/privacy">{t('Privacy','गोपनीयता')}</Link></small>
    {sitekey&&<><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={()=>setLoaded(true)}/><div ref={widget}/></>}
   </section>
   {(invalid||error)&&<div className="notice error" role="alert">{error||invalid}</div>}
-  <div className="checkout"><div><small>{pages} {t('printed sides','मुद्रित साइड')}</small><strong className="mono">{money(total)}</strong></div><button className="button primary" disabled={busy||!complete||Boolean(invalid)||Boolean(sitekey&&!captcha)}><Printer size={18}/>{busy?t('Sending…','भेज रहे हैं…'):t('Send to shop','दुकान को भेजें')}</button></div>
+  <div className="privacy-hint"><ShieldCheck size={17}/>{t('No account needed. Pay at the shop.','खाता बनाने की ज़रूरत नहीं। दुकान पर भुगतान करें।')}</div>
+  <div className={'checkout '+(files.length?'has-files':'')}><div><small>{t('Estimated total','अनुमानित कुल')}</small><strong className="mono">{money(total)}</strong><small>{pages} {t('printed sides','मुद्रित साइड')}</small></div><button className="button primary" disabled={busy||!complete||Boolean(invalid)||Boolean(sitekey&&!captcha)}><Printer size={18}/>{busy?t('Sending…','भेज रहे हैं…'):t('Send to shop','दुकान को भेजें')}</button>{!complete&&<small className="checkout-help" role="status">{files.length?t('Wait for your files to finish uploading and preparing. Remove or retry any failed file.','फ़ाइलें तैयार होने तक रुकें। विफल फ़ाइल हटाएँ या फिर कोशिश करें।'):t('Choose a file above to get started.','शुरू करने के लिए ऊपर फ़ाइल चुनें।')}</small>}</div>
   <dialog ref={dialog} className="options-dialog" onClose={()=>setEditing(null)} onCancel={()=>setEditing(null)}>
    {current&&<section className="stack"><div className="row spread"><h2>{t('Print options','प्रिंट विकल्प')}</h2><button className="button soft small" type="button" onClick={()=>setEditing(null)}>{t('Done','पूर्ण')}</button></div>
-   <p>{current.file.name}</p><div className="two">
-   <label className="field">{t('Copies','प्रतियाँ')}<input type="number" min={1} max={99} value={current.options.copies} onChange={e=>update(current.id,{options:{...current.options,copies:Math.min(99,Math.max(1,Number(e.target.value)))}})}/></label>
-   <label className="field">{t('Colour','रंग')}<select value={current.options.color} onChange={e=>update(current.id,{options:{...current.options,color:e.target.value as PrintOptions['color']}})}><option value="bw">{t('Black and white','श्याम-श्वेत')}</option><option value="color">{t('Colour','रंगीन')}</option></select></label>
-   <label className="field">{t('Sides','साइड')}<select value={current.options.sides} onChange={e=>update(current.id,{options:{...current.options,sides:e.target.value as PrintOptions['sides']}})}><option value="single">{t('Single sided','एक तरफ़')}</option><option value="double">{t('Double sided','दोनों तरफ़')}</option></select></label>
-   <label className="field">{t('Paper size','कागज़ का आकार')}<select value={current.options.paper} onChange={e=>update(current.id,{options:{...current.options,paper:e.target.value as PrintOptions['paper']}})}>{papers.map(paper=><option key={paper}>{paper}</option>)}</select></label>
-   <label className="field">{t('Orientation','दिशा')}<select value={current.options.orientation} onChange={e=>update(current.id,{options:{...current.options,orientation:e.target.value as PrintOptions['orientation']}})}><option value="portrait">{t('Portrait','लंबवत')}</option><option value="landscape">{t('Landscape','क्षैतिज')}</option></select></label>
-   <label className="field">{t('Pages per sheet','प्रति शीट पृष्ठ')}<select value={current.options.perSheet} onChange={e=>update(current.id,{options:{...current.options,perSheet:Number(e.target.value) as PrintOptions['perSheet']}})}><option>1</option><option>2</option><option>4</option></select></label>
-   </div><label className="field">{t('Page range','पृष्ठ सीमा')}<input placeholder={t('All pages, or e.g. 1-3,5','सभी पृष्ठ या जैसे 1-3,5')} maxLength={300} value={current.options.range} onChange={e=>update(current.id,{options:{...current.options,range:e.target.value}})}/></label>
-   <label className="field">{t('Note to shopkeeper','दुकानदार के लिए संदेश')}<textarea maxLength={500} value={current.options.note} onChange={e=>update(current.id,{options:{...current.options,note:e.target.value}})}/></label>
-   <button className="button soft" type="button" onClick={()=>{setFiles(files.map(file=>({...file,options:{...current.options}})));setEditing(null)}}>{t('Apply to all files','सभी फ़ाइलों पर लागू करें')}</button>
+   <p className="filename">{current.file.name}</p><PrintOptionsFields key={current.id} value={current.options} onChange={patch=>update(current.id,{options:{...current.options,...patch}})} hi={hi} advanced/>
+   <button className="button soft" type="button" onClick={()=>{setDefaults({...current.options});setFiles(previous=>previous.map(file=>({...file,options:{...current.options}})));setEditing(null)}}>{t('Apply to all files','सभी फ़ाइलों पर लागू करें')}</button>
    </section>}
   </dialog>
  </form>

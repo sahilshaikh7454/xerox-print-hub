@@ -72,10 +72,10 @@ export function Queue({initial,hi,sound,desktop,slug}:{initial:QueueOrder[];hi:b
   if(!next)setDesktopEnabled(false)
   setNotice(next?t('Notifications enabled for this tab.','इस टैब के लिए सूचनाएँ चालू हैं।'):t('Notifications muted.','सूचनाएँ म्यूट हैं।'))
  }
- const stateText=hi?['मिला','प्रिंट हो रहा है','तैयार']:['Received','Printing','Ready']
+ const stateText=hi?['मिला','प्रिंट हो रहा है','तैयार']:['New orders','Printing','Ready']
  const icons=[ClipboardList,Printer,ShoppingBag]
  return <><div className="row spread wrap">
-  <div className="section-heading"><span className="eyebrow"><i className="cyan-dot"/>{live?t('Live queue','लाइव कतार'):t('Checking for updates','अपडेट देख रहे हैं')}</span><h1>{t('Print queue','प्रिंट कतार')}</h1><p>{orders.length} {t('orders in progress','ऑर्डर चल रहे हैं')}</p></div>
+  <div className="section-heading"><span className="queue-live"><i className="cyan-dot"/>{live?t('Live queue','लाइव कतार'):t('Checking for updates','अपडेट देख रहे हैं')}</span><h1>{t('Print orders','प्रिंट ऑर्डर')}</h1><p>{orders.length} {t('orders in progress','ऑर्डर चल रहे हैं')}</p><p className="queue-guide">{t('Open an order to view files, print, or mark it ready for pickup.','फ़ाइलें देखने, प्रिंट करने या तैयार करने के लिए ऑर्डर खोलें।')}</p></div>
   <div className="row wrap"><Link className="button soft small" href={'/'+slug} target="_blank">{t('Open customer page','ग्राहक पेज खोलें')}</Link><button className="button soft small" onClick={()=>void notifications()}>{muted?<BellOff size={17}/>:<Bell size={17}/>} {t('Notifications','सूचनाएँ')}{unread>0&&<span className="pill received">{unread}</span>}</button></div>
  </div>
  {notice&&<div role="status" className="notice">{notice}</div>}
@@ -92,7 +92,7 @@ export function Queue({initial,hi,sound,desktop,slug}:{initial:QueueOrder[];hi:b
      <div className="row"><FileStack size={16}/><small>{order._count.files} {t('files','फ़ाइलें')} · {order.totalPages} {t('sides','साइड')}</small></div>{summary&&<small>{summary}</small>}
      <div className="row spread"><b className="mono">{money(order.amount)}</b><span className={'pill '+(order.paidAt?'ready':'')}>{order.paidAt?t('Paid','भुगतान हुआ'):t('Unpaid','भुगतान बाकी')}</span></div>
     </motion.button>
-   })}</AnimatePresence>{!list.length&&<div className="queue-empty"><Clock3 size={23}/><p>{t('No orders here','यहाँ कोई ऑर्डर नहीं')}</p></div>}</div>
+   })}</AnimatePresence>{!list.length&&<div className="queue-empty"><Clock3 size={23}/><p>{state==='RECEIVED'?t('New orders will appear here automatically.','नए ऑर्डर यहाँ अपने आप दिखाई देंगे।'):state==='PRINTING'?t('No orders are being printed right now.','अभी कोई ऑर्डर प्रिंट नहीं हो रहा है।'):t('No orders are waiting for pickup.','कोई ऑर्डर लेने के लिए बाकी नहीं है।')}</p></div>}</div>
   </section>
  })}
  </div>

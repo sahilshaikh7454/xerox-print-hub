@@ -86,6 +86,7 @@ For reboot verification, create a test shop and order, run `sudo reboot`, wait f
 
 ## Assumptions
 
+- The interface uses a consistent light theme. Customers choose files, adjust shared print settings and enter pickup details. Per-file Edit opens advanced options. Shop orders are grouped into New orders, Printing and Ready tabs on desktop and mobile.
 - **Xerox Print Hub** is the working brand. The application uses the origin configured as `APP_URL`. Production links use a domain supplied during bootstrap.
 - Print charges are per printed side after n-up layout, multiplied by copies. Duplex rates may differ. The minimum applies before add-ons. The daily counter and operating hours use Asia/Kolkata.
 - Customers complete file preparation before submitting the order so Office page counts and prices can be confirmed. The current conversion limit is 500 pages per source file.
