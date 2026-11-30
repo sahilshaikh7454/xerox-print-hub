@@ -34,7 +34,7 @@ A t3.micro has 1 GiB RAM, two vCPUs and a 10% baseline per vCPU; sustained work 
 
 ## Files and printing
 
-PDFs and JPG/PNG/WebP images open in the browser using **Open / print**; use the browser print command. Original bytes are preserved. Word, Excel and PowerPoint files download and open in the shop computer's installed application. There is no automatic Office-to-PDF conversion or combined Print all operation.
+PDFs and JPG/PNG/WebP images have separate **Print** and **Preview** actions. Print opens a protected viewer and requests the browser print dialog after the file loads; **Print now** and **Open file** remain available when the browser blocks automatic printing. Images print without dashboard controls. Original bytes are preserved. Word, Excel and PowerPoint files download and open in the shop computer's installed application. There is no automatic Office-to-PDF conversion or combined Print all operation.
 
 Customers do not need accounts. They see a sent confirmation and receipt code. Existing tracking links show a receipt without status or payment information. Names and phone numbers are optional even when older shop settings required them.
 

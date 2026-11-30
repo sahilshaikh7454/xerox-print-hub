@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
+import {PDFDocument} from 'pdf-lib'
 import {db} from '../src/server/db'
 import {env} from '../src/lib/env'
 import {documents} from '../deploy/fixtures'
@@ -71,6 +72,14 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeEnabled({timeout:20000})
   expect(uploadReplies).toHaveLength(3)
   expect(uploadReplies.every(row=>row.status==='READY')).toBe(true)
+  for(const width of [320,360,390,768,1440,1920]){
+   await mobile.setViewportSize({width,height:800})
+   await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeInViewport({ratio:1})
+   expect(await mobile.locator('body').evaluate(body=>body.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await mobile.setViewportSize({width:390,height:844})
+  await mobile.evaluate(()=>window.scrollTo(0,document.body.scrollHeight))
+  await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeInViewport({ratio:1})
   const sent=mobile.waitForResponse(response=>response.url().endsWith('/api/orders')&&response.request().method()==='POST')
   await mobile.getByRole('button',{name:'Send to shop'}).click()
   const response=await sent,receipt=await response.json()
@@ -80,7 +89,7 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await expect(desk.getByText('one.pdf',{exact:true})).toBeVisible({timeout:4000})
   const group=desk.locator('.inbox-group').filter({hasText:receipt.code})
   await expect(group.getByRole('heading',{name:'Walk-in customer'})).toBeVisible()
-  await expect(group.getByRole('button',{name:'Open / print'})).toHaveCount(2)
+  await expect(group.getByRole('link',{name:'Print',exact:true})).toHaveCount(2)
   await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
   const order=await db.order.findUniqueOrThrow({where:{trackingToken:receipt.trackingToken},include:{files:true}})
   expect(await db.job.count({where:{uploadId:{in:order.files.map(file=>file.id)}}})).toBe(0)
@@ -95,16 +104,18 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   expect((await owner.request.get('/api/file-link/'+office.id)).status()).toBe(415)
   const download=(await (await owner.request.get('/api/file-link/'+office.id+'?mode=download')).json()).url
   expect((await (await owner.request.get(download)).body()).equals(fixture.docx)).toBe(true)
-  // Real original bytes are verified above. Headless Chromium cannot display
-  // the native PDF viewer; stub only that document surface to test navigation.
-  await owner.route('**/api/file/**',async route=>{
-   if(route.request().resourceType()==='document')await route.fulfill({contentType:'text/html',body:'<!doctype html><title>File viewer navigation test</title>'})
-   else await route.continue()
-  })
+  // Verify image printing invokes the browser print API after image load.
+  // The OS printer dialog itself cannot be exercised in headless Chromium.
+  await owner.addInitScript(()=>{window.print=()=>{document.documentElement.dataset.printCalled='true'}})
   const popupPromise=desk.waitForEvent('popup')
-  await group.getByRole('button',{name:'Open / print'}).first().click()
+  await group.locator('.inbox-file').filter({hasText:'photo.png'}).getByRole('link',{name:'Print',exact:true}).click()
   const popup=await popupPromise
-  await expect.poll(()=>popup.url()).toContain('/api/file/')
+  await expect(popup.getByRole('heading',{name:'photo.png'})).toBeVisible()
+  await expect(popup.locator('html')).toHaveAttribute('data-print-called','true',{timeout:15000})
+  await expect(popup.getByRole('button',{name:'Print now'})).toBeEnabled()
+  await popup.emulateMedia({media:'print'})
+  await expect(popup.getByRole('button',{name:'Print now'})).toBeHidden()
+  expect((await PDFDocument.load(await popup.pdf({format:'A4'}))).getPageCount()).toBe(1)
   await popup.close()
   const detail=await (await owner.request.get('/api/orders/'+order.id)).json()
   for(const field of ['status','amount','paidAt','totalPages','paymentMethod'])expect(detail).not.toHaveProperty(field)
@@ -114,6 +125,7 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   if(second.status==='PENDING')await admin.request.post('/api/admin/shops/'+second.id,{headers:{origin},data:{action:'status',status:'ACTIVE'}})
   await signin(other,slug+'-b@example.test',password)
   for(const path of ['/api/orders/'+order.id,'/api/file-link/'+pdf.id,link])expect([403,404]).toContain((await tenant.request.get(path)).status())
+  expect((await tenant.request.get('/dashboard/file/'+pdf.id)).status()).toBe(404)
   expect((await admin.request.get('/api/file-link/'+pdf.id)).status()).toBe(403)
   await desk.goto('/dashboard/settings')
   expect(await desk.locator('main').innerText()).not.toMatch(/Price list|Minimum charge|UPI|Require customer phone|Order add-ons/)

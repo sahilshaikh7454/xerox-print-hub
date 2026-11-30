@@ -1,5 +1,11 @@
 # Changelog
 
+## Responsive layouts and direct printing — 2026-11-30
+
+- Kept customer Send files controls visible at the bottom of the screen and bounded the selected file list on phones.
+- Improved desktop space usage, mobile sizing and administrator overview layout; health warnings now check the active scheduler.
+- Added protected Print and Preview views for images and PDFs, automatic print requests and a manual browser fallback.
+
 ## Unreleased
 
 - Replaced payment and print-status workflows with a full-width light file inbox for customers, shopkeepers and administrators.

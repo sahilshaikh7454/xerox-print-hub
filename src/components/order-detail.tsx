@@ -1,6 +1,7 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {Download,ExternalLink,Trash2} from 'lucide-react'
+import Link from 'next/link'
+import {Download,Eye,Printer,Trash2} from 'lucide-react'
 import {api} from '@/lib/api-client'
 export type InboxFile={id:string;originalName:string;mime:string;size:number}
 export type InboxItem={id:string;code:string;customerName:string;customerPhone:string|null;createdAt:string;files:InboxFile[]}
@@ -18,7 +19,8 @@ export function FileList({files,hi}:{files:InboxFile[];hi:boolean}){
   }catch(e){tab?.close();setError((e as Error).message)}finally{setBusy(null)}
  }
  return <>{files.map(file=><div className="inbox-file" key={file.id}><div className="file-meta"><strong>{file.originalName}</strong><small>{(file.size/1048576).toFixed(2)} MB</small></div><div className="row wrap">
- {['application/pdf','image/jpeg','image/png','image/webp'].includes(file.mime)&&<button className="button soft small" disabled={busy===file.id} onClick={()=>void open(file,'preview')}><ExternalLink size={16}/>{hi?'खोलें / प्रिंट':'Open / print'}</button>}
+ {['application/pdf','image/jpeg','image/png','image/webp'].includes(file.mime)&&<><Link className="button primary small" href={'/dashboard/file/'+file.id+'?print=1'} target="_blank" rel="noopener"><Printer size={16}/>{hi?'प्रिंट':'Print'}</Link><Link className="button soft small" href={'/dashboard/file/'+file.id} target="_blank" rel="noopener"><Eye size={16}/>{hi?'देखें':'Preview'}</Link></>}
+
  <button className="button soft small" disabled={busy===file.id} onClick={()=>void open(file,'download')}><Download size={16}/>{hi?'डाउनलोड':'Download'}</button></div></div>)}{error&&<p role="alert" className="notice error">{error}</p>}</>
 }
 export function ClearUpload({id,hi,changed}:{id:string;hi:boolean;changed:()=>void}){

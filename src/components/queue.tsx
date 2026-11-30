@@ -34,7 +34,7 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
  return <>
  <section className="card stack inbox-header"><div><h1>{name}</h1><Link className="link" href={'/'+slug} target="_blank">/{slug}</Link></div><div className="row wrap">
  <Link className="button primary" href={'/'+slug} target="_blank"><UploadCloud size={18}/>{t('Upload files','फ़ाइलें अपलोड करें')}</Link>
- <button className="button soft" onClick={()=>void copy()}><Copy size={17}/>{t('Copy customer link','ग्राहक लिंक कॉपी करें')}</button>
+ <button className="button soft" onClick={()=>void copy()}><Copy size={17}/>{t('Copy link','लिंक कॉपी करें')}</button>
  <Link className="button soft" href="/dashboard/poster"><QrCode size={17}/>{t('QR poster','QR पोस्टर')}</Link>
  </div>{notice&&<p role="status">{notice}</p>}</section>
  <div className="row spread wrap"><h2>{t('Customer files','ग्राहक फ़ाइलें')} <small>({items.length})</small></h2><div className="row"><small>{live?t('Live updates','लाइव अपडेट'):t('Reconnecting…','फिर जुड़ रहे हैं…')}</small><button className="icon-button" aria-label="Refresh files" onClick={()=>void refresh()}><RefreshCw size={17}/></button></div></div>
