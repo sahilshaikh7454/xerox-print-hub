@@ -76,8 +76,9 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,retention,sitekey
  if(receipt)return <section className="card stack sent-receipt" role="status"><Check size={36}/><h2>{t('Files sent!','फ़ाइलें भेज दी गईं!')}</h2><p>{t('Your shop has received your files.','आपकी फ़ाइलें दुकान को मिल गई हैं।')}</p><strong className="mono">{receipt}</strong><button className="button primary" onClick={()=>{setReceipt('');setFiles([]);batch.current='';count.current=0;setCaptcha('')}}>{t('Send more files','और फ़ाइलें भेजें')}</button></section>
  const ready=files.length>0&&files.every(file=>file.state==='ready')
  return <form className="card stack simple-upload" onSubmit={submit}>
+  <div className="upload-heading"><span>{t('Customer upload','ग्राहक अपलोड')}</span><small>{t('No sign-in needed','लॉगिन की ज़रूरत नहीं')}</small></div>
   <div className={'dropzone '+(dragging?'dragging':'')} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);add(e.dataTransfer.files)}}>
-   <UploadCloud size={36}/><h2>{t('Upload your files','अपनी फ़ाइलें अपलोड करें')}</h2><p>{t('Choose files or drop them here.','फ़ाइलें चुनें या यहाँ छोड़ें।')}</p>
+   <span className="upload-symbol"><UploadCloud size={34}/></span><h2>{t('Upload your files','अपनी फ़ाइलें अपलोड करें')}</h2><p>{t('Choose files or drop them here.','फ़ाइलें चुनें या यहाँ छोड़ें।')}</p>
    <button type="button" className="button primary" disabled={busy||files.length>=maxFiles} onClick={()=>picker.current?.click()}>{t('Choose files','फ़ाइलें चुनें')}</button>
    <small>{allowed.map(type=>type.toUpperCase()).join(', ')} · {maxMb} MB/{t('file','फ़ाइल')} · {maxFiles} {t('files max','फ़ाइलें अधिकतम')}</small>
    <input ref={picker} type="file" multiple aria-label="Upload documents" className="sr-only" accept={allowed.flatMap(ext=>ext==='jpg'?['.jpg','.jpeg']:['.'+ext]).join(',')} disabled={busy} onChange={e=>{if(e.target.files)add(e.target.files);e.target.value=''}}/>

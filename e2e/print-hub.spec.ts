@@ -118,6 +118,8 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await expect(group.getByRole('heading',{name:'Walk-in customer'})).toBeVisible()
   await expect(group.getByRole('link',{name:'Print',exact:true})).toHaveCount(2)
   await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
+  await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(0).locator('strong')).toHaveText('1')
+  await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(1).locator('strong')).toHaveText('3')
   for(const width of [320,390,768,1440,1920]){
    await desk.setViewportSize({width,height:1000})
    expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)

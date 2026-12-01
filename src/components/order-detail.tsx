@@ -1,7 +1,7 @@
 'use client'
 import {useEffect,useState} from 'react'
 import Link from 'next/link'
-import {Download,Eye,Printer,Trash2} from 'lucide-react'
+import {Download,Eye,FileText,Image as ImageIcon,Printer,Trash2} from 'lucide-react'
 import {api} from '@/lib/api-client'
 export type InboxFile={id:string;originalName:string;mime:string;size:number}
 export type InboxItem={id:string;code:string;customerName:string;customerPhone:string|null;createdAt:string;files:InboxFile[]}
@@ -18,7 +18,7 @@ export function FileList({files,hi}:{files:InboxFile[];hi:boolean}){
    else{const link=document.createElement('a');link.href=url;link.download=file.originalName;document.body.append(link);link.click();link.remove()}
   }catch(e){tab?.close();setError((e as Error).message)}finally{setBusy(null)}
  }
- return <>{files.map(file=><div className="inbox-file" key={file.id}><div className="file-meta"><strong>{file.originalName}</strong><small>{(file.size/1048576).toFixed(2)} MB</small></div><div className="file-actions">
+ return <>{files.map(file=><div className="inbox-file" key={file.id}><div className="file-identity"><span className={'file-symbol '+(file.mime.startsWith('image/')?'image-symbol':'')} aria-hidden="true">{file.mime.startsWith('image/')?<ImageIcon size={22}/>:<FileText size={22}/>}</span><div className="file-meta"><strong>{file.originalName}</strong><small>{file.size<1048576?(file.size/1024).toFixed(1)+' KB':(file.size/1048576).toFixed(2)+' MB'}</small></div></div><div className="file-actions">
  {['application/pdf','image/jpeg','image/png','image/webp'].includes(file.mime)&&<><Link className="button primary small" href={'/dashboard/file/'+file.id+'?print=1'} target="_blank" rel="noopener"><Printer size={16}/>{hi?'प्रिंट':'Print'}</Link><Link className="button soft small" href={'/dashboard/file/'+file.id} target="_blank" rel="noopener"><Eye size={16}/>{hi?'देखें':'Preview'}</Link></>}
 
  <button className="button soft small" disabled={busy===file.id} onClick={()=>void open(file,'download')}><Download size={16}/>{hi?'डाउनलोड':'Download'}</button></div></div>)}{error&&<p role="alert" className="notice error">{error}</p>}</>

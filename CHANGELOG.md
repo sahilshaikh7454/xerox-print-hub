@@ -1,5 +1,15 @@
 # Changelog
 
+## Supplied Print Hub logo — 2026-12-01
+
+- Used the supplied logo artwork in the shared header, footer and social preview, with responsive sizing and cached image optimization.
+
+## Professional interface refresh — 2026-11-30
+
+- Added a cohesive purple visual system, richer empty states and real inbox summaries calculated from already loaded files.
+- Refined customer upload surfaces, file icons, platform overview and landing page; added a desktop sign-in introduction.
+- Preserved the simple mobile upload flow, fixed Send action and responsive footer without adding dependencies or database queries.
+
 ## Print Hub branding and workspace polish — 2026-11-30
 
 - Renamed platform branding to Print Hub, including browser titles, installed app name and deployment screens.
