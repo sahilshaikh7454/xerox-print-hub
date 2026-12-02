@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {orderDay} from './print'
+import {orderDay,previewable} from './print'
 import {orderInput,orderAction,signup} from './schemas'
 describe('file inbox validation',()=>{
  it('accepts files without a customer name or phone',()=>{
@@ -17,6 +17,11 @@ describe('file inbox validation',()=>{
  it('rolls the counter at midnight in India',()=>{
   expect(orderDay(new Date('2026-11-29T18:29:59Z'))).toBe('2026-11-29')
   expect(orderDay(new Date('2026-11-29T18:30:00Z'))).toBe('2026-11-30')
+ })
+ it('identifies previewable PDF and image mime types',()=>{
+  expect(previewable('application/pdf')).toBe(true)
+  expect(previewable('image/png')).toBe(true)
+  expect(previewable('application/vnd.openxmlformats-officedocument.wordprocessingml.document')).toBe(false)
  })
  it('rejects passwords too large for bcrypt',()=>expect(signup.safeParse({name:'Store',fullName:'Owner',slug:'demo-shop',email:'owner@example.com',password:'ह'.repeat(25)}).success).toBe(false))
 })

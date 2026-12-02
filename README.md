@@ -13,7 +13,7 @@ sudo ./deploy/status.sh
 sudo ./deploy/smoke-test.sh
 ```
 
-**Do not run git pull before update.sh.** The updater pulls the branch, builds the new image, pauses writes, takes a rollback snapshot, migrates and verifies the replacement. Pulling first can make it exit without rebuilding. If you already pulled, use `sudo ./deploy/bootstrap.sh --no-smoke` to reconcile the checked-out release, then run the smoke test. Bootstrap preserves existing secrets unless password reset is explicitly requested.
+The updater pulls the branch, builds the new image, pauses writes, takes a rollback snapshot, migrates and verifies the replacement. If you already ran `git pull`, use `sudo ./deploy/update.sh --force` to rebuild and deploy the checked-out release even when Git reports no change. Forced updates use a fresh image tag so the previous image remains available for rollback.
 
 This upgrade keeps existing files and historical database columns. It adds an inbox index and retires pending conversion jobs. The normal stack has four services: app, scheduler, PostgreSQL and Caddy. A disabled `legacy-conversion` profile retains the old worker service name so older update/rollback scripts can stop it.
 
@@ -34,7 +34,7 @@ A t3.micro has 1 GiB RAM, two vCPUs and a 10% baseline per vCPU; sustained work 
 
 ## Files and printing
 
-PDFs and JPG/PNG/WebP images have separate **Print** and **Preview** actions. Print opens a protected viewer and requests the browser print dialog after the file loads; **Print now** and **Open file** remain available when the browser blocks automatic printing. Images print without dashboard controls. Original bytes are preserved. Word, Excel and PowerPoint files download and open in the shop computer's installed application. There is no automatic Office-to-PDF conversion or combined Print all operation.
+PDFs and JPG/PNG/WebP images have separate **Print** and **Preview** actions. Both open a protected modal in the current dashboard without a new tab. Print requests the browser print dialog after the file loads; **Print now** and **Download** remain available when the browser blocks automatic printing. Close the modal with its close button or Escape to return to the same queue position. Images print without dashboard controls. Original bytes are preserved. Word, Excel and PowerPoint files download and open in the shop computer's installed application. There is no automatic Office-to-PDF conversion or combined Print all operation.
 
 Customers do not need accounts. They see a sent confirmation and receipt code. Existing tracking links show a receipt without status or payment information. Names and phone numbers are optional even when older shop settings required them.
 

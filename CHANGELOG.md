@@ -1,5 +1,19 @@
 # Changelog
 
+## Workspace UI overhaul, document inbox and persistent sessions — 2026-12-02
+
+- Removed the extra shop/admin workspace header bar and integrated the shop Uploads open/paused toggle cleanly into the top bar.
+- Made the desktop left sidebar full-height (`100dvh` flex layout) with fixed navigation, independently scrolling content, and a non-overlapping 5-tab mobile bottom bar with More menu for both shop and admin views.
+- Reorganized the shopkeeper customer documents inbox with newest-first ordering, search across name/code/phone/filename, sort toggle, file-type badges, clickable phone links, and aligned Print/Preview/Download actions.
+- Extended shopkeeper session persistence to 90 days with automatic sliding refresh so active shopkeepers do not need to sign in daily, while preserving immediate session invalidation on status/password changes.
+- Fixed login field spacing, `.narrow` utility/onboarding widths, mobile customer upload dock overlap, inline form baseline alignment, and Hindi localization across History and Help pages.
+
+## In-page previews and full-height navigation — 2026-12-01
+
+- Print and Preview now open a dismissible modal in the current dashboard, with focus restoration, Escape handling and download fallback.
+- Desktop shop and administrator sidebars fill the available screen height, with separate content scrolling.
+- Added `deploy/update.sh --force` to rebuild a release when code was already pulled separately.
+
 ## Supplied Print Hub logo — 2026-12-01
 
 - Used the supplied logo artwork in the shared header, footer and social preview, with responsive sizing and cached image optimization.

@@ -10,5 +10,5 @@ export default async function Receipt({params}:{params:Promise<{slug:string;toke
  if(!slugSchema.safeParse(slug).success)notFound()
  const receipt=await track(slug,token)
  if(!receipt)notFound()
- return <><Header simple/><main className="shell page"><section className="card stack"><h1>Files received</h1><p>{receipt.shop.name} received {receipt._count.files} file(s).</p><strong>{receipt.code}</strong><Link className="button primary" href={'/'+slug}>Send more files</Link></section></main><Footer customer/></>
+ return <><Header simple/><main className="shell page"><section className="card narrow stack sent-receipt"><h1>Files received</h1><p>{receipt.shop.name} received {receipt._count.files} file(s).</p><strong className="mono">{receipt.code}</strong><Link className="button primary" href={'/'+slug}>Send more files</Link></section></main><Footer customer/></>
 }

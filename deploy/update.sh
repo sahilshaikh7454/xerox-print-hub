@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 source "$(dirname "$0")/database.sh"
-target=${1:-}
-[[ $# -le 1 ]] || fail "Usage: deploy/update.sh [tag]"
+target=""
+force=false
+for argument in "$@"; do
+  case "$argument" in
+    --force) force=true ;;
+    --*) fail "Usage: deploy/update.sh [tag] [--force]" ;;
+    *) [[ -z $target ]] || fail "Usage: deploy/update.sh [tag] [--force]"; target=$argument ;;
+  esac
+done
 [[ -z $(git status --porcelain --untracked-files=no) ]] || fail "Commit local changes before updating."
 lock_operations
 old_commit=$(git rev-parse HEAD); old_ref=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
@@ -41,8 +48,9 @@ else
   else git fetch --prune origin; git switch --detach "$(git rev-parse origin/HEAD)"; fi
 fi
 new_commit=$(git rev-parse HEAD)
-if [[ $new_commit == "$old_commit" ]]; then info "Already at the requested revision."; exit 0; fi
+if [[ $new_commit == "$old_commit" ]] && ! $force; then info "Already at the requested revision. If Git was pulled separately, run deploy/update.sh --force to rebuild and deploy it."; exit 0; fi
 new_tag="git-${new_commit:0:12}"
+if $force; then new_tag="$new_tag-$(date -u +%Y%m%d%H%M%S)"; fi
 info "Building $new_tag while the current release serves traffic."
 DEPLOY_TAG="$new_tag" compose build app
 info "Pausing writers and saving a rollback snapshot."

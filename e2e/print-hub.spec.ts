@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
 import {randomUUID} from 'node:crypto'
+import {readFile} from 'node:fs/promises'
 import {PDFDocument} from 'pdf-lib'
 import {db} from '../src/server/db'
 import {env} from '../src/lib/env'
@@ -72,9 +73,14 @@ test('simple uploads, live inbox, private original files, removed workflows and 
    await signin(desk,email,password)
   }
   await desk.goto('/dashboard')
+  await expect(desk.locator('.hub-bar')).toHaveCount(0)
+  await expect(desk.getByRole('button',{name:'Uploads open'})).toBeVisible()
   await expect(desk.getByText('Live updates',{exact:true})).toBeVisible()
+  const authCookie=(await owner.cookies()).find(cookie=>cookie.name.endsWith('authjs.session-token'))
+  expect(authCookie?.expires??0).toBeGreaterThan(Date.now()/1000+60*60*24*30)
   for(const width of [320,390]){
    await desk.setViewportSize({width,height:844})
+   expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)
    const nav=desk.getByRole('navigation',{name:'Shop',exact:true})
    expect(await nav.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
    await desk.getByLabel('More options').click()
@@ -91,7 +97,7 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   mobile.on('response',async response=>{if(response.url().includes('/api/upload?')&&response.request().method()==='POST')uploadReplies.push(await response.json())})
   await mobile.getByLabel('Upload documents').setInputFiles([
    {name:'one.pdf',mimeType:'application/pdf',buffer:fixture.pdf},
-   {name:'photo.png',mimeType:'image/png',buffer:fixture.png},
+   {name:'photo.png',mimeType:'image/png',buffer:await readFile('public/printhub-logo.png')},
    {name:'letter.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:fixture.docx},
   ])
   await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeEnabled({timeout:20000})
@@ -116,13 +122,14 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await expect(desk.getByText('one.pdf',{exact:true})).toBeVisible({timeout:4000})
   const group=desk.locator('.inbox-group').filter({hasText:receipt.code})
   await expect(group.getByRole('heading',{name:'Walk-in customer'})).toBeVisible()
-  await expect(group.getByRole('link',{name:'Print',exact:true})).toHaveCount(2)
+  await expect(group.getByRole('button',{name:'Print',exact:true})).toHaveCount(2)
   await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
   await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(0).locator('strong')).toHaveText('1')
   await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(1).locator('strong')).toHaveText('3')
   for(const width of [320,390,768,1440,1920]){
    await desk.setViewportSize({width,height:1000})
    expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)
+   if(width>760){const bounds=await desk.getByRole('navigation',{name:'Shop',exact:true}).boundingBox();expect(bounds!.height).toBeGreaterThan(800);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(1000)}
    await desk.screenshot({path:test.info().outputPath('inbox-'+width+'.png'),fullPage:true})
   }
   const order=await db.order.findUniqueOrThrow({where:{trackingToken:receipt.trackingToken},include:{files:true}})
@@ -138,19 +145,40 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   expect((await owner.request.get('/api/file-link/'+office.id)).status()).toBe(415)
   const download=(await (await owner.request.get('/api/file-link/'+office.id+'?mode=download')).json()).url
   expect((await (await owner.request.get(download)).body()).equals(fixture.docx)).toBe(true)
-  // Verify image printing invokes the browser print API after image load.
-  // The OS printer dialog itself cannot be exercised in headless Chromium.
-  await owner.addInitScript(()=>{window.print=()=>{document.documentElement.dataset.printCalled='true'}})
-  const popupPromise=desk.waitForEvent('popup')
-  await group.locator('.inbox-file').filter({hasText:'photo.png'}).getByRole('link',{name:'Print',exact:true}).click()
-  const popup=await popupPromise
-  await expect(popup.getByRole('heading',{name:'photo.png'})).toBeVisible()
-  await expect(popup.locator('html')).toHaveAttribute('data-print-called','true',{timeout:15000})
-  await expect(popup.getByRole('button',{name:'Print now'})).toBeEnabled()
-  await popup.emulateMedia({media:'print'})
-  await expect(popup.getByRole('button',{name:'Print now'})).toBeHidden()
-  expect((await PDFDocument.load(await popup.pdf({format:'A4'}))).getPageCount()).toBe(1)
-  await popup.close()
+  // Both actions stay in an accessible modal; stub only the OS print dialog.
+  await desk.evaluate(()=>{window.print=()=>{document.documentElement.dataset.printCalled='true'}})
+  const pageCount=owner.pages().length,imageRow=group.locator('.inbox-file').filter({hasText:'photo.png'})
+  await imageRow.getByRole('button',{name:'Preview',exact:true}).click()
+  const preview=desk.getByRole('dialog',{name:'File preview: photo.png'})
+  await expect(preview).toBeVisible()
+  await expect(preview.getByRole('button',{name:'Print now'})).toBeEnabled()
+  await expect(desk.locator('html')).not.toHaveAttribute('data-print-called','true')
+  for(const width of [320,390,1920]){
+   await desk.setViewportSize({width,height:900})
+   await expect(preview.getByRole('button',{name:'Close preview'})).toBeInViewport({ratio:1})
+   expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)
+   await desk.screenshot({path:test.info().outputPath('modal-'+width+'.png')})
+  }
+  await desk.keyboard.press('Escape')
+  await expect(preview).not.toBeVisible()
+  await expect(imageRow.getByRole('button',{name:'Preview',exact:true})).toBeFocused()
+  await imageRow.getByRole('button',{name:'Print',exact:true}).click()
+  await expect(preview).toBeVisible()
+  await expect(desk.locator('html')).toHaveAttribute('data-print-called','true',{timeout:15000})
+  expect(owner.pages()).toHaveLength(pageCount)
+  await desk.emulateMedia({media:'print'})
+  await expect(preview.getByRole('button',{name:'Print now'})).toBeHidden()
+  await expect(preview.getByRole('img',{name:'photo.png'})).toBeVisible()
+  expect((await PDFDocument.load(await desk.pdf({format:'A4'}))).getPageCount()).toBe(1)
+  await desk.emulateMedia({media:'screen'})
+  await preview.getByRole('button',{name:'Close preview'}).click()
+  await expect(preview).not.toBeVisible()
+  await expect(desk).toHaveURL(/\/dashboard$/)
+  await group.locator('.inbox-file').filter({hasText:'one.pdf'}).getByRole('button',{name:'Preview',exact:true}).click()
+  const pdfPreview=desk.getByRole('dialog',{name:'File preview: one.pdf'})
+  await expect(pdfPreview.locator('iframe')).toHaveAttribute('src',/^blob:/)
+  expect(owner.pages()).toHaveLength(pageCount)
+  await pdfPreview.getByRole('button',{name:'Close preview'}).click()
   const detail=await (await owner.request.get('/api/orders/'+order.id)).json()
   for(const field of ['status','amount','paidAt','totalPages','paymentMethod'])expect(detail).not.toHaveProperty(field)
   for(const data of [{action:'pay',method:'CASH'},{action:'status',status:'PRINTING'}])expect((await owner.request.patch('/api/orders/'+order.id,{headers:{origin},data})).status()).toBe(400)
@@ -164,7 +192,19 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await desk.goto('/dashboard/settings')
   expect(await desk.locator('main').innerText()).not.toMatch(/Price list|Minimum charge|UPI|Require customer phone|Order add-ons/)
   await lead.goto('/admin/orders')
+  await expect(lead.locator('.hub-bar')).toHaveCount(0)
   expect(await lead.locator('main').innerText()).not.toMatch(/Unpaid|Payment|Printed sides/)
+  for(const width of [320,390]){
+   await lead.setViewportSize({width,height:844})
+   expect(await lead.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)
+   const adminNav=lead.getByRole('navigation',{name:'Administration',exact:true})
+   expect(await adminNav.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true)
+   await lead.getByLabel('More options').click()
+   await expect(adminNav.getByRole('link',{name:'Settings',exact:true})).toBeVisible()
+   await expect(adminNav.getByRole('button',{name:'Sign out'})).toBeVisible()
+   await lead.getByLabel('More options').click()
+  }
+  await lead.setViewportSize({width:1280,height:900})
   await mobile.getByRole('button',{name:'Send more files'}).click()
   await mobile.getByLabel('Name (optional)').fill('Named customer')
   await mobile.getByLabel('Phone (optional)').fill('9876543210')
@@ -175,6 +215,10 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await desk.goto('/dashboard')
   const named=desk.locator('.inbox-group').filter({hasText:'Named customer'})
   await expect(named.getByText('second.pdf',{exact:true})).toBeVisible()
+  await desk.getByLabel('Search customer files').fill('Named customer')
+  await expect(desk.locator('.inbox-group')).toHaveCount(1)
+  await desk.getByLabel('Clear search').click()
+  await expect(desk.locator('.inbox-group')).toHaveCount(2)
   desk.once('dialog',dialog=>void dialog.accept())
   await named.getByRole('button',{name:'Clear files'}).click()
   await expect(named).toHaveCount(0)

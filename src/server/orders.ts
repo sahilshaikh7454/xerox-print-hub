@@ -3,7 +3,8 @@ import {z} from 'zod'
 import {type Shop} from '@prisma/client'
 import {env} from '@/lib/env'
 import {orderAction,orderInput,rules} from '@/lib/schemas'
-import {orderDay} from '@/lib/print'
+import {orderDay,previewable} from '@/lib/print'
+export {previewable}
 import {db} from './db'
 import {shopAccess} from './access'
 import {orderEvent} from './events'
@@ -69,7 +70,6 @@ export async function changeOrder(id:string,raw:unknown){
 export function signFile(id:string,shopId:string,version:number,expires:number,mode:string){
  return createHmac('sha256',env().SIGNING_SECRET).update([id,shopId,version,expires,mode].join(':')).digest('base64url')
 }
-export function previewable(mime:string){return ['application/pdf','image/jpeg','image/png','image/webp'].includes(mime)}
 export async function fileLink(id:string,mode:'preview'|'download'){
  const {shop,user}=await shopAccess()
  const file=await db.upload.findFirst({where:{id:z.uuid().parse(id),shopId:shop.id,order:{filesPurgedAt:null}},select:{storageKey:true,mime:true}})

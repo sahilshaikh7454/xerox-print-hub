@@ -18,11 +18,12 @@ class LoginProblem extends CredentialsSignin {
  constructor(code:string){super();this.code=code}
 }
 
+const SESSION_MAX_AGE=60*60*24*90
 export const {handlers,auth,signIn,signOut}=NextAuth(()=>{
  const e=env(), google=Boolean(e.GOOGLE_CLIENT_ID&&e.GOOGLE_CLIENT_SECRET)
  return {
   trustHost:true, secret:e.AUTH_SECRET,useSecureCookies:new URL(e.APP_URL).protocol==='https:',
-  pages:{signIn:'/login',error:'/login'},session:{strategy:'jwt',maxAge:60*60*12},
+  pages:{signIn:'/login',error:'/login'},session:{strategy:'jwt',maxAge:SESSION_MAX_AGE,updateAge:60*60*24},
   providers:[
    Credentials({credentials:{identity:{},password:{},role:{},smokeToken:{}},async authorize(input,request){
     try{
@@ -63,9 +64,15 @@ export const {handlers,auth,signIn,signOut}=NextAuth(()=>{
     if(account?.provider==='google') {
      const local=await db.user.findUnique({where:{googleId:account.providerAccountId}})
      if(!local)return null
-     return {...token,sub:local.id,role:local.role,version:local.sessionVersion}
+     return {...token,sub:local.id,role:local.role,version:local.sessionVersion,checkedAt:Date.now()}
     }
-    if(user)return {...token,sub:user.id,role:user.role,version:user.version}
+    if(user)return {...token,sub:user.id,role:user.role,version:user.version,checkedAt:Date.now()}
+    if(token.sub&&Date.now()-Number(token.checkedAt??0)>3600_000){
+     const current=await db.user.findUnique({where:{id:token.sub},select:{disabled:true,role:true,sessionVersion:true,shop:{select:{status:true,validUntil:true,deletedAt:true}}}})
+     if(!current||current.disabled||current.sessionVersion!==Number(token.version))return null
+     if(current.role==='SHOPKEEPER'&&current.shop&&['INACTIVE','SUSPENDED'].includes(shopStatus(current.shop)))return null
+     return {...token,checkedAt:Date.now()}
+    }
     return token
    },
    session({session,token}){

@@ -90,6 +90,6 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,retention,sitekey
   <small>{t('By sending, you share these files with this shop. Files are automatically deleted after '+retention+' hours.','भेजने पर ये फ़ाइलें दुकान को मिलेंगी। '+retention+' घंटे बाद फ़ाइलें अपने आप मिट जाएँगी।')} <Link className="link" href="/privacy">{t('Privacy','गोपनीयता')}</Link></small>
   {sitekey&&<><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={()=>setLoaded(true)}/><div ref={widget}/></>}
   {error&&<p className="notice error" role="alert">{error}</p>}
-  <div className="send-dock"><div aria-live="polite"><strong>{files.length} {t('files selected','फ़ाइलें चुनी गईं')}</strong><small>{ready?t('Ready to send','भेजने के लिए तैयार'):t('Choose files and wait for upload','फ़ाइलें चुनें और अपलोड होने दें')}</small></div><button className="button primary send-files" disabled={busy||!ready||Boolean(sitekey&&!captcha)}>{busy?t('Sending…','भेज रहे हैं…'):t('Send to shop','दुकान को भेजें')}</button></div>
+  <div className={'send-dock'+(files.length?' has-files':'')}><div aria-live="polite"><strong>{files.length} {t('files selected','फ़ाइलें चुनी गईं')}</strong><small>{ready?t('Ready to send','भेजने के लिए तैयार'):t('Choose files and wait for upload','फ़ाइलें चुनें और अपलोड होने दें')}</small></div><button className="button primary send-files" disabled={busy||!ready||Boolean(sitekey&&!captcha)}>{busy?t('Sending…','भेज रहे हैं…'):t('Send to shop','दुकान को भेजें')}</button></div>
  </form>
 }

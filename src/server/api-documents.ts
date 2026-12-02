@@ -34,7 +34,7 @@ export async function documentApi(request:Request,path:string[]){
  }
  if(area==='shop'&&id==='queue'&&get){
   const {shop}=await shopAccess()
-  const orders=await db.order.findMany({where:{shopId:shop.id,filesPurgedAt:null},orderBy:{createdAt:'asc'},take:150,select:queueSelect})
+  const orders=await db.order.findMany({where:{shopId:shop.id,filesPurgedAt:null},orderBy:{createdAt:'desc'},take:150,select:queueSelect})
   return json(orders)
  }
  if(area==='shop'&&id==='stream'&&get){

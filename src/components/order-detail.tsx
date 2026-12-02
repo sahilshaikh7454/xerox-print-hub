@@ -1,27 +1,49 @@
 'use client'
 import {useEffect,useState} from 'react'
-import Link from 'next/link'
-import {Download,Eye,FileText,Image as ImageIcon,Printer,Trash2} from 'lucide-react'
+import {FilePreviewModal} from './file-preview-modal'
+import {Download,Eye,FileSpreadsheet,FileText,Image as ImageIcon,Presentation,Printer,Trash2} from 'lucide-react'
 import {api} from '@/lib/api-client'
+import {previewable} from '@/lib/print'
 export type InboxFile={id:string;originalName:string;mime:string;size:number}
 export type InboxItem={id:string;code:string;customerName:string;customerPhone:string|null;createdAt:string;files:InboxFile[]}
+export function formatBytes(bytes:number){return bytes<1048576?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(2)+' MB'}
+function fileMeta(mime:string,name:string){
+ const ext=name.includes('.')?name.split('.').pop()?.toUpperCase().slice(0,5):''
+ if(mime==='application/pdf')return {kind:'pdf-symbol',badge:ext||'PDF',Icon:FileText}
+ if(mime.startsWith('image/'))return {kind:'image-symbol',badge:ext||'IMG',Icon:ImageIcon}
+ if(mime.includes('spreadsheet')||mime.includes('excel'))return {kind:'sheet-symbol',badge:ext||'XLS',Icon:FileSpreadsheet}
+ if(mime.includes('presentation')||mime.includes('powerpoint'))return {kind:'slide-symbol',badge:ext||'PPT',Icon:Presentation}
+ return {kind:'doc-symbol',badge:ext||'DOC',Icon:FileText}
+}
 export function FileList({files,hi}:{files:InboxFile[];hi:boolean}){
- const [error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null)
- async function open(file:InboxFile,mode:'preview'|'download'){
+ const [error,setError]=useState(''),[busy,setBusy]=useState<string|null>(null),[selected,setSelected]=useState<{file:InboxFile;automatic:boolean}|null>(null)
+ async function download(file:InboxFile){
   setError('');setBusy(file.id)
-  const tab=mode==='preview'?window.open('about:blank','_blank'):null
-  if(tab)tab.opener=null
   try{
-   const {url}=await api<{url:string}>('/api/file-link/'+file.id+'?mode='+mode)
-   if(tab)tab.location.replace(url)
-   else if(mode==='preview')setError(hi?'पॉप-अप की अनुमति दें या फ़ाइल डाउनलोड करें।':'Allow pop-ups or download the file.')
-   else{const link=document.createElement('a');link.href=url;link.download=file.originalName;document.body.append(link);link.click();link.remove()}
-  }catch(e){tab?.close();setError((e as Error).message)}finally{setBusy(null)}
+   const {url}=await api<{url:string}>('/api/file-link/'+file.id+'?mode=download')
+   const link=document.createElement('a');link.href=url;link.download=file.originalName;document.body.append(link);link.click();link.remove()
+  }catch(e){setError((e as Error).message)}finally{setBusy(null)}
  }
- return <>{files.map(file=><div className="inbox-file" key={file.id}><div className="file-identity"><span className={'file-symbol '+(file.mime.startsWith('image/')?'image-symbol':'')} aria-hidden="true">{file.mime.startsWith('image/')?<ImageIcon size={22}/>:<FileText size={22}/>}</span><div className="file-meta"><strong>{file.originalName}</strong><small>{file.size<1048576?(file.size/1024).toFixed(1)+' KB':(file.size/1048576).toFixed(2)+' MB'}</small></div></div><div className="file-actions">
- {['application/pdf','image/jpeg','image/png','image/webp'].includes(file.mime)&&<><Link className="button primary small" href={'/dashboard/file/'+file.id+'?print=1'} target="_blank" rel="noopener"><Printer size={16}/>{hi?'प्रिंट':'Print'}</Link><Link className="button soft small" href={'/dashboard/file/'+file.id} target="_blank" rel="noopener"><Eye size={16}/>{hi?'देखें':'Preview'}</Link></>}
-
- <button className="button soft small" disabled={busy===file.id} onClick={()=>void open(file,'download')}><Download size={16}/>{hi?'डाउनलोड':'Download'}</button></div></div>)}{error&&<p role="alert" className="notice error">{error}</p>}</>
+ return <div className="inbox-files">{files.map(file=>{
+  const {kind,badge,Icon}=fileMeta(file.mime,file.originalName),canPreview=previewable(file.mime)
+  return <div className="inbox-file" key={file.id}>
+   <div className="file-identity">
+    <span className={'file-symbol '+kind} aria-hidden="true"><Icon size={20}/></span>
+    <div className="file-meta">
+     <strong>{file.originalName}</strong>
+     <small><span className="file-ext">{badge}</span> · {formatBytes(file.size)}</small>
+    </div>
+   </div>
+   <div className="file-actions">
+    {canPreview&&<>
+     <button className="button primary small" onClick={()=>setSelected({file,automatic:true})}><Printer size={15}/>{hi?'प्रिंट':'Print'}</button>
+     <button className="button soft small" onClick={()=>setSelected({file,automatic:false})}><Eye size={15}/>{hi?'देखें':'Preview'}</button>
+    </>}
+    {!canPreview&&<span className="office-hint">{hi?'ऐप में खोलें':'Open in app'}</span>}
+    <button className={'button small '+(canPreview?'soft':'primary')} disabled={busy===file.id} onClick={()=>void download(file)}><Download size={15}/>{hi?'डाउनलोड':'Download'}</button>
+   </div>
+  </div>
+ })}{error&&<p role="alert" className="notice error">{error}</p>}{selected&&<FilePreviewModal id={selected.file.id} name={selected.file.originalName} mime={selected.file.mime} automatic={selected.automatic} hi={hi} close={()=>setSelected(null)}/>}</div >
 }
 export function ClearUpload({id,hi,changed}:{id:string;hi:boolean;changed:()=>void}){
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -30,10 +52,10 @@ export function ClearUpload({id,hi,changed}:{id:string;hi:boolean;changed:()=>vo
   setBusy(true);setError('')
   try{await api('/api/orders/'+id,{action:'purge'},'PATCH');changed()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
- return <><button className="button soft small" disabled={busy} onClick={()=>void clear()}><Trash2 size={15}/>{hi?'फ़ाइलें मिटाएँ':'Clear files'}</button>{error&&<p role="alert">{error}</p>}</>
+ return <div className="clear-wrap"><button className="button soft small clear-files-btn" disabled={busy} onClick={()=>void clear()}><Trash2 size={15}/>{hi?'फ़ाइलें मिटाएँ':'Clear files'}</button>{error&&<p className="notice error" role="alert">{error}</p>}</div>
 }
 export function OrderDetail({id,hi,close,changed}:{id:string;hi:boolean;close?:()=>void;changed?:()=>void}){
  const [item,setItem]=useState<InboxItem|null>(null),[error,setError]=useState('')
  useEffect(()=>{let active=true;api<InboxItem>('/api/orders/'+id).then(data=>{if(active)setItem(data)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[id])
- return <section className="card stack">{close&&<button className="button soft" onClick={close}>{hi?'बंद करें':'Close'}</button>}{error&&<p role="alert">{error}</p>}{item?<><h2>{item.customerName} <small>{item.code}</small></h2>{item.customerPhone&&<p>{item.customerPhone}</p>}<FileList files={item.files} hi={hi}/>{!!item.files.length&&<ClearUpload id={id} hi={hi} changed={()=>{setItem({...item,files:[]});changed?.()}}/>}{!item.files.length&&<p>{hi?'फ़ाइलें मिटाई गईं।':'Files have been cleared.'}</p>}</>:!error&&<p>Loading…</p>}</section>
+ return <section className="card inbox-group">{close&&<div className="inbox-person"><button className="button soft small" onClick={close}>{hi?'बंद करें':'Close'}</button></div>}{error&&<p role="alert" className="notice error">{error}</p>}{item?<><div className="inbox-person"><div className="inbox-customer"><div><h2>{item.customerName}</h2><small><span className="code-pill mono">{item.code}</span>{item.customerPhone&&<> · <a className="link" href={'tel:'+item.customerPhone}>{item.customerPhone}</a></>}</small></div></div>{!!item.files.length&&<ClearUpload id={id} hi={hi} changed={()=>{setItem({...item,files:[]});changed?.()}}/>}</div><FileList files={item.files} hi={hi}/>{!item.files.length&&<div className="inbox-person"><p>{hi?'फ़ाइलें मिटाई गईं।':'Files have been cleared.'}</p></div>}</>:!error&&<div className="inbox-person"><p>{hi?'लोड हो रहा है…':'Loading…'}</p></div>}</section>
 }
