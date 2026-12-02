@@ -1,21 +1,35 @@
 'use client'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import Link from 'next/link'
-import {ArrowUpDown,Copy,Files,FolderOpen,HardDrive,Link2,Phone,QrCode,RefreshCw,Search,Smartphone,Store,UploadCloud,X} from 'lucide-react'
+import {ArrowUpDown,Clock,Copy,Files,FolderOpen,HardDrive,Link2,Phone,QrCode,RefreshCw,Search,Smartphone,Store,UploadCloud,X} from 'lucide-react'
 import {api} from '@/lib/api-client'
-import {ClearUpload,FileList,formatBytes,type InboxItem} from './order-detail'
-function formatTimestamp(iso:string,hi:boolean){
+import {FileList,formatBytes,type InboxItem} from './order-detail'
+function formatTimestamp(iso:string){
  const date=new Date(iso),now=new Date()
  const opts={timeZone:'Asia/Kolkata'} as const
  const dayKey=(d:Date)=>d.toLocaleDateString('en-CA',opts)
  const time=date.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Kolkata'})
  if(dayKey(date)===dayKey(now))return time
- return date.toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'})+', '+time+(hi?'':'')
+ return date.toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'})+', '+time
 }
-export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slug:string;name:string}){
+function formatRemaining(purgeAfter:string|undefined,now:number,hi:boolean){
+ if(!purgeAfter)return ''
+ const diff=new Date(purgeAfter).getTime()-now
+ if(diff<=0)return hi?'हट रही हैं…':'Expiring…'
+ const mins=Math.ceil(diff/60000)
+ if(mins>120)return ''
+ if(mins===1)return hi?'1 मिनट में हटेंगी':'Auto-deletes in 1m'
+ if(mins<60)return hi?`${mins} मिनट में हटेंगी`:`Auto-deletes in ${mins}m`
+ const hrs=Math.floor(mins/60),rem=mins%60
+ return hi?`${hrs}घं ${rem}मि में हटेंगी`:`Auto-deletes in ${hrs}h ${rem}m`
+}
+const autoDeleteOptions=[0,3,5,10,15,30,60] as const
+export function Queue({initial,hi,slug,name,initialAutoDelete=0,retentionHours=24}:{initial:InboxItem[];hi:boolean;slug:string;name:string;initialAutoDelete?:number;retentionHours?:number}){
  const t=(en:string,hindi:string)=>hi?hindi:en
  const [items,setItems]=useState(initial),[live,setLive]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('')
  const [search,setSearch]=useState(''),[newestFirst,setNewestFirst]=useState(true)
+ const [autoDelete,setAutoDelete]=useState(initialAutoDelete),[savingAuto,setSavingAuto]=useState(false)
+ const [now,setNow]=useState(()=>Date.now())
  const fetching=useRef(false),again=useRef(false)
  const refresh=useCallback(async()=>{
   if(fetching.current){again.current=true;return}
@@ -39,6 +53,27 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
   const fallback=setInterval(()=>{if(!document.hidden&&source?.readyState!==EventSource.OPEN)void refresh()},30000)
   return()=>{source?.close();clearInterval(fallback);clearTimeout(timer);document.removeEventListener('visibilitychange',visibility)}
  },[refresh])
+ useEffect(()=>{
+  const tick=setInterval(()=>setNow(Date.now()),15000)
+  return()=>clearInterval(tick)
+ },[])
+ useEffect(()=>{
+  const expiries=items.map(item=>item.purgeAfter?new Date(item.purgeAfter).getTime():Infinity).filter(Number.isFinite)
+  if(!expiries.length)return
+  const delay=Math.max(500,Math.min(...expiries)-Date.now()+400)
+  if(delay>86400000)return
+  const timer=setTimeout(()=>void refresh(),delay)
+  return()=>clearTimeout(timer)
+ },[items,refresh])
+ async function updateAutoDelete(minutes:number){
+  const prev=autoDelete
+  setAutoDelete(minutes);setSavingAuto(true);setError('')
+  try{
+   await api('/api/shop/auto-delete',{minutes})
+   await refresh()
+   setNotice(minutes>0?t(`Auto-delete set to ${minutes} minutes.`,`ऑटो-डिलीट ${minutes} मिनट पर सेट किया गया।`):t(`Auto-delete set to shop default (${retentionHours}h).`,`ऑटो-डिलीट दुकान डिफ़ॉल्ट (${retentionHours} घंटे) पर सेट है।`))
+  }catch(e){setAutoDelete(prev);setError((e as Error).message)}finally{setSavingAuto(false)}
+ }
  async function copy(){try{await navigator.clipboard.writeText(location.origin+'/'+slug);setNotice(t('Customer link copied.','ग्राहक लिंक कॉपी हो गया।'))}catch{setNotice(location.origin+'/'+slug)}}
  const fileCount=items.reduce((sum,item)=>sum+item.files.length,0),bytes=items.reduce((sum,item)=>sum+item.files.reduce((total,file)=>total+file.size,0),0)
  const visibleItems=useMemo(()=>{
@@ -49,11 +84,10 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
    ||(item.customerPhone&&item.customerPhone.toLowerCase().includes(q))
    ||item.files.some(file=>file.originalName.toLowerCase().includes(q))
   ):items
-  const sorted=[...filtered].sort((a,b)=>{
+  return [...filtered].sort((a,b)=>{
    const diff=new Date(a.createdAt).getTime()-new Date(b.createdAt).getTime()
    return newestFirst?-diff:diff
   })
-  return sorted
  },[items,search,newestFirst])
  return <>
  <section className="card inbox-header">
@@ -88,7 +122,7 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
     <button className="icon-button" aria-label={t('Refresh files','फ़ाइलें ताज़ा करें')} onClick={()=>void refresh()}><RefreshCw size={17}/></button>
    </div>
   </div>
-  {items.length>0&&<div className="inbox-controls">
+  <div className="inbox-controls">
    <div className="inbox-search">
     <Search size={16} aria-hidden="true"/>
     <input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('Search name, code, phone or file…','नाम, कोड, फ़ोन या फ़ाइल खोजें…')} aria-label={t('Search customer files','ग्राहक फ़ाइलें खोजें')}/>
@@ -97,14 +131,21 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
    <button type="button" className="button soft small inbox-sort" onClick={()=>setNewestFirst(v=>!v)}>
     <ArrowUpDown size={15}/>{newestFirst?t('Newest first','नए पहले'):t('Oldest first','पुराने पहले')}
    </button>
-  </div>}
+   <label className="auto-delete-control">
+    <Clock size={15} aria-hidden="true"/>
+    <select aria-label={t('Auto-delete timer','ऑटो-डिलीट समय')} value={autoDelete} disabled={savingAuto} onChange={e=>void updateAutoDelete(Number(e.target.value))}>
+     {autoDeleteOptions.map(mins=><option key={mins} value={mins}>{mins===0?t(`Auto-delete: Off (${retentionHours}h)`,`ऑटो-डिलीट: बंद (${retentionHours}घं)`):mins===60?t('Auto-delete: 1 hour','ऑटो-डिलीट: 1 घंटा'):t(`Auto-delete: ${mins} min`,`ऑटो-डिलीट: ${mins} मिनट`)}</option>)}
+    </select>
+   </label>
+  </div>
  </div>
  {error&&<p role="alert" className="notice error">{error}</p>}
- {!items.length&&<section className="card inbox-empty"><div className="empty-illustration" aria-hidden="true"><span><Smartphone size={24}/></span><i/><span><FolderOpen size={34}/></span><i/><span><Files size={24}/></span></div><h2>{t('No customer uploads yet','अभी कोई ग्राहक फ़ाइल नहीं')}</h2><p>{t('Your counter is ready. Share your link or QR code to receive the first files.','आपका काउंटर तैयार है। पहली फ़ाइलें पाने के लिए लिंक या QR कोड साझा करें।')}</p><ol className="counter-steps"><li><span>1</span><div><strong>{t('Share your link','लिंक साझा करें')}</strong><small>{t('Or display your QR poster','या अपना QR पोस्टर लगाएँ')}</small></div></li><li><span>2</span><div><strong>{t('Customers send files','ग्राहक फ़ाइलें भेजें')}</strong><small>{t('No customer account needed','ग्राहक खाते की ज़रूरत नहीं')}</small></div></li><li><span>3</span><div><strong>{t('Open from this inbox','इसी इनबॉक्स से खोलें')}</strong><small>{t('Preview, print or download','देखें, प्रिंट या डाउनलोड करें')}</small></div></li></ol></section>}
+ {!items.length&&<section className="card inbox-empty"><div className="empty-illustration" aria-hidden="true"><span><Smartphone size={24}/></span><i/><span><FolderOpen size={34}/></span><i/><span><Files size={24}/></span></div><h2>{t('No customer uploads yet','अभी कोई ग्राहक फ़ाइल नहीं')}</h2><p>{t('Your counter is ready. Share your link or QR code to receive the first files.','आपका काउंटर तैयार है। पहली फ़ाइलें पाने के लिए लिंक या QR कोड साझा करें।')}</p><ol className="counter-steps"><li><span>1</span><div><strong>{t('Share your link','लिंक साझा करें')}</strong><small>{t('Or display your QR poster','या अपना QR पोस्टर लगाएँ')}</small></div></li><li><span>2</span><div><strong>{t('Customers send files','ग्राहक फ़ाइलें भेजें')}</strong><small>{t('No customer account needed','ग्राहक खाते की ज़रूरत नहीं')}</small></div></li><li><span>3</span><div><strong>{t('Open from this inbox','इसी इनबॉक्स से खोलें')}</strong><small>{t('Print, delete or download','प्रिंट, डिलीट या डाउनलोड करें')}</small></div></li></ol></section>}
  {items.length>0&&!visibleItems.length&&<section className="card inbox-empty-filter stack center"><p>{t('No uploads match your search.','आपकी खोज से कोई अपलोड मेल नहीं खाया।')}</p><button type="button" className="button soft small" onClick={()=>setSearch('')}>{t('Clear search','खोज मिटाएँ')}</button></section>}
  <div className="inbox-list">
   {visibleItems.map((item,index)=>{
    const batchSize=item.files.reduce((sum,file)=>sum+file.size,0)
+   const remaining=formatRemaining(item.purgeAfter,now,hi)
    return <section className="card inbox-group" key={item.id}>
     <div className="inbox-person">
      <div className="inbox-customer">
@@ -113,9 +154,10 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
        <div className="inbox-customer-top">
         <h3>{item.customerName}</h3>
         <span className="code-pill mono">{item.code}</span>
+        {remaining&&<span className="expiry-pill"><Clock size={12}/>{remaining}</span>}
        </div>
        <div className="inbox-customer-meta">
-        <span>{formatTimestamp(item.createdAt,hi)}</span>
+        <span>{formatTimestamp(item.createdAt)}</span>
         <span>·</span>
         <span>{item.files.length} {item.files.length===1?t('file','फ़ाइल'):t('files','फ़ाइलें')}</span>
         <span>·</span>
@@ -124,12 +166,11 @@ export function Queue({initial,hi,slug,name}:{initial:InboxItem[];hi:boolean;slu
        </div>
       </div>
      </div>
-     <ClearUpload id={item.id} hi={hi} changed={()=>void refresh()}/>
     </div>
-    <FileList files={item.files} hi={hi}/>
+    <FileList files={item.files} hi={hi} changed={()=>void refresh()}/>
    </section>
   })}
  </div>
- {items.length===150&&<p className="notice">{t('Showing the latest 150 uploads. Clear files you have handled; older receipts are in Upload history.','नवीनतम 150 अपलोड दिख रहे हैं। काम पूरा होने पर फ़ाइलें मिटाएँ।')}</p>}
+ {items.length===150&&<p className="notice">{t('Showing the latest 150 uploads. Delete files you have handled; older receipts are in Upload history.','नवीनतम 150 अपलोड दिख रहे हैं। काम पूरा होने पर फ़ाइलें हटाएँ।')}</p>}
  </>
 }

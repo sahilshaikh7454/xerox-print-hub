@@ -8,6 +8,7 @@ import {clientIp,data,json,limited,privateHeaders,Problem} from './http'
 import {stream} from './events'
 import {slug} from '@/lib/schemas'
 import {storage} from './storage'
+import {purgeExpiredShopOrders,purgeFile} from './maintenance'
 
 import {queueSelect} from './orders'
 export {queueSelect} from './orders'
@@ -34,6 +35,7 @@ export async function documentApi(request:Request,path:string[]){
  }
  if(area==='shop'&&id==='queue'&&get){
   const {shop}=await shopAccess()
+  await purgeExpiredShopOrders(shop.id)
   const orders=await db.order.findMany({where:{shopId:shop.id,filesPurgedAt:null},orderBy:{createdAt:'desc'},take:150,select:queueSelect})
   return json(orders)
  }
@@ -52,11 +54,19 @@ export async function documentApi(request:Request,path:string[]){
   const mode=z.enum(['preview','download']).parse(new URL(request.url).searchParams.get('mode')||'preview')
   return json({url:await fileLink(id,mode)})
  }
- if(area==='file'&&get){
-  const {file,key,mode}=await authorizeFile(id,request)
-  const body=Readable.toWeb(await storage().read(key)) as ReadableStream
-  if(mode==='preview')return fileResponse(body,file.mime,'inline')
-  return fileResponse(body,'application/octet-stream',"attachment; filename*=UTF-8''"+encodeURIComponent(file.originalName).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16)))
+ if(area==='file'&&id){
+  if(request.method==='DELETE'){
+   const {shop}=await shopAccess()
+   const result=await purgeFile(z.uuid().parse(id),shop.id)
+   if(!result)throw new Problem(404,'File is unavailable.')
+   return json({ok:true,...result})
+  }
+  if(get){
+   const {file,key,mode}=await authorizeFile(id,request)
+   const body=Readable.toWeb(await storage().read(key)) as ReadableStream
+   if(mode==='preview')return fileResponse(body,file.mime,'inline')
+   return fileResponse(body,'application/octet-stream',"attachment; filename*=UTF-8''"+encodeURIComponent(file.originalName).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16)))
+  }
  }
  if(area==='print')throw new Problem(410,'Open an individual file to print from your browser.')
  if(area==='poster'&&get)return (await import('./poster')).posterApi(request,id)

@@ -9,6 +9,7 @@ export const signup = shopInput.extend({fullName: text(80), email, password})
 export const types = ['pdf','jpg','png','webp','doc','docx','ppt','pptx','xls','xlsx'] as const
 export const rules = z.object({
   retention: z.number().int().min(1).max(168).default(24),
+  autoDeleteMinutes: z.number().int().min(0).max(10080).default(0),
   maxFileMb: z.number().int().min(1).max(100).default(25),
   allowed: z.array(z.enum(types)).max(types.length).default([...types]),
   timings: z.object({from: z.iso.time().or(z.literal('')), to: z.iso.time().or(z.literal(''))}).default({from:'',to:''}),

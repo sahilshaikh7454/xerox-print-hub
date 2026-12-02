@@ -8,8 +8,8 @@ import {api} from '@/lib/api-client'
 type Item={id:string;file:File;state:'waiting'|'uploading'|'ready'|'failed';progress:number;error?:string}
 type Widget={render:(container:HTMLElement,options:{sitekey:string;callback:(token:string)=>void;'expired-callback':()=>void;'error-callback':()=>void})=>string;reset:(id:string)=>void;remove:(id:string)=>void}
 declare global {interface Window {turnstile?:Widget}}
-type Props={slug:string;hi:boolean;maxFiles:number;maxMb:number;allowed:string[];retention:number;sitekey:string}
-export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,retention,sitekey}:Props){
+type Props={slug:string;hi:boolean;maxFiles:number;maxMb:number;allowed:string[];retention:number;autoDeleteMinutes?:number;sitekey:string}
+export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,retention,autoDeleteMinutes=0,sitekey}:Props){
  const t=(en:string,hindi:string)=>hi?hindi:en
  const [files,setFiles]=useState<Item[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[receipt,setReceipt]=useState(''),[dragging,setDragging]=useState(false)
  const [captcha,setCaptcha]=useState(''),[loaded,setLoaded]=useState(false)
@@ -87,7 +87,7 @@ export function CustomerUpload({slug,hi,maxFiles,maxMb,allowed,retention,sitekey
    {file.state==='failed'&&<button type="button" className="button soft small" onClick={()=>{update(file.id,{state:'waiting'});pending.current.push(file);pump()}}>{t('Retry','फिर कोशिश करें')}</button>}
    <button type="button" className="icon-button" disabled={busy} aria-label={'Remove '+file.file.name} onClick={()=>void remove(file)}><Trash2 size={17}/></button></div>)}</div>
   <div className="two"><label className="field">{t('Name (optional)','नाम (वैकल्पिक)')}<input name="customerName" autoComplete="name" maxLength={80}/></label><label className="field">{t('Phone (optional)','फ़ोन (वैकल्पिक)')}<input name="customerPhone" type="tel" autoComplete="tel" maxLength={24}/></label></div>
-  <small>{t('By sending, you share these files with this shop. Files are automatically deleted after '+retention+' hours.','भेजने पर ये फ़ाइलें दुकान को मिलेंगी। '+retention+' घंटे बाद फ़ाइलें अपने आप मिट जाएँगी।')} <Link className="link" href="/privacy">{t('Privacy','गोपनीयता')}</Link></small>
+  <small>{t('By sending, you share these files with this shop. Files are automatically deleted after '+(autoDeleteMinutes>0?autoDeleteMinutes+' minutes':retention+' hours')+'.','भेजने पर ये फ़ाइलें दुकान को मिलेंगी। '+(autoDeleteMinutes>0?autoDeleteMinutes+' मिनट':retention+' घंटे')+' बाद फ़ाइलें अपने आप मिट जाएँगी।')} <Link className="link" href="/privacy">{t('Privacy','गोपनीयता')}</Link></small>
   {sitekey&&<><Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onReady={()=>setLoaded(true)}/><div ref={widget}/></>}
   {error&&<p className="notice error" role="alert">{error}</p>}
   <div className={'send-dock'+(files.length?' has-files':'')}><div aria-live="polite"><strong>{files.length} {t('files selected','फ़ाइलें चुनी गईं')}</strong><small>{ready?t('Ready to send','भेजने के लिए तैयार'):t('Choose files and wait for upload','फ़ाइलें चुनें और अपलोड होने दें')}</small></div><button className="button primary send-files" disabled={busy||!ready||Boolean(sitekey&&!captcha)}>{busy?t('Sending…','भेज रहे हैं…'):t('Send to shop','दुकान को भेजें')}</button></div>

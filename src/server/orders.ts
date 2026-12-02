@@ -15,7 +15,7 @@ import {purgeOrder} from './maintenance'
 export const lookupId=z.string().min(16).max(40).regex(/^[a-z0-9]+$/)
 const tokenSchema=z.string().regex(/^[\w-]{43}$/)
 export const fileSelect={id:true,originalName:true,mime:true,size:true} as const
-export const queueSelect={id:true,code:true,customerName:true,customerPhone:true,createdAt:true,filesPurgedAt:true,
+export const queueSelect={id:true,code:true,customerName:true,customerPhone:true,createdAt:true,purgeAfter:true,filesPurgedAt:true,
  files:{where:{storageKey:{not:null}},orderBy:{createdAt:'asc'},select:fileSelect}} as const
 export async function ownedOrder(id:string){
  const {shop}=await shopAccess()
@@ -47,9 +47,11 @@ export async function createOrder(raw:unknown,request:Request){
   const day=orderDay()
   const [counter]=await tx.$queryRaw<{seq:number}[]>`INSERT INTO "ShopCounter" ("shopId","day","seq") VALUES (${shop.id},${day},1) ON CONFLICT ("shopId","day") DO UPDATE SET "seq"="ShopCounter"."seq"+1 RETURNING "seq"`
   // Retain legacy columns for non-destructive upgrades; the file inbox never uses them.
+  const prefs=rules.parse(shop.settings)
+  const retentionMs=prefs.autoDeleteMinutes>0?prefs.autoDeleteMinutes*60000:prefs.retention*3600000
   const order=await tx.order.create({data:{shopId:shop.id,code:'A-'+(1000+counter.seq),day,dailySeq:counter.seq,trackingToken:randomBytes(32).toString('base64url'),
    customerName:input.customerName||'Walk-in customer',customerPhone:input.customerPhone||null,totalPages:0,colorPages:0,amount:0,
-   purgeAfter:new Date(Date.now()+rules.parse(shop.settings).retention*3600000)},select:{id:true,code:true,trackingToken:true}})
+   purgeAfter:new Date(Date.now()+retentionMs)},select:{id:true,code:true,trackingToken:true}})
   const linked=await tx.upload.updateMany({where:{id:{in:ids},shopId:shop.id,batchHash,orderId:null},data:{orderId:order.id}})
   if(linked.count!==ids.length)throw new Problem(409,'A file was removed. Review your files and try again.')
   await orderEvent(tx,shop.id,order.id,'FILES_RECEIVED')

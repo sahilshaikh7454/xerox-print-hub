@@ -8,8 +8,9 @@ import {receiveFile} from './multipart'
 import {temporaryDir,storage} from './storage'
 import {join} from 'node:path'
 import {Readable} from 'node:stream'
-import {profile,slug} from '@/lib/schemas'
+import {profile,rules,slug} from '@/lib/schemas'
 import {platform,shopStatus} from './platform'
+import {shopWakeup} from './events'
 
 export async function shopApi(request:Request,path:string[]){
  const [area,action]=path
@@ -31,6 +32,22 @@ export async function shopApi(request:Request,path:string[]){
   const {isOpen}=z.object({isOpen:z.boolean()}).parse(await data(request))
   await db.shop.update({where:{id:shop.id},data:{isOpen}})
   return json({isOpen})
+ }
+ if(action==='auto-delete'){
+  const {shop}=await shopAccess()
+  const {minutes}=z.object({minutes:z.number().int().min(0).max(10080)}).parse(await data(request))
+  const prefs=rules.parse(shop.settings)
+  const next={...prefs,autoDeleteMinutes:minutes}
+  await db.$transaction(async tx=>{
+   await tx.shop.update({where:{id:shop.id},data:{settings:next}})
+   if(minutes>0){
+    await tx.order.updateMany({where:{shopId:shop.id,filesPurgedAt:null},data:{purgeAfter:new Date(Date.now()+minutes*60000)}})
+   }else{
+    await tx.$executeRaw`UPDATE "Order" SET "purgeAfter"="createdAt"+make_interval(hours=>${prefs.retention}) WHERE "shopId"=${shop.id} AND "filesPurgedAt" IS NULL`
+   }
+   await shopWakeup(tx,shop.id)
+  })
+  return json({ok:true,minutes})
  }
  if(action==='logo'){
   const {shop}=await shopAccess(false)

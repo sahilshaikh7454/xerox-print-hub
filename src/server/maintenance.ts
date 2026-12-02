@@ -16,6 +16,27 @@ export async function purgeOrder(id:string,shopId?:string){
  })
  return true
 }
+export async function purgeFile(fileId:string,shopId:string){
+ const file=await db.upload.findFirst({where:{id:fileId,shopId,orderId:{not:null},storageKey:{not:null},order:{filesPurgedAt:null}},select:{id:true,orderId:true,storageKey:true,convertedKey:true}})
+ if(!file||!file.orderId)return null
+ await removeDocument(file.storageKey,file.convertedKey)
+ return db.$transaction(async tx=>{
+  const removed=await tx.upload.updateMany({where:{id:file.id,shopId,storageKey:{not:null}},data:{storageKey:null,convertedKey:null,batchHash:null,originalName:'Deleted document'}})
+  if(!removed.count)return {orderId:file.orderId!,purgedOrder:false}
+  const remaining=await tx.upload.count({where:{orderId:file.orderId!,shopId,storageKey:{not:null}}})
+  if(remaining===0){
+   await tx.order.updateMany({where:{id:file.orderId!,shopId,filesPurgedAt:null},data:{filesPurgedAt:new Date()}})
+   await orderEvent(tx,shopId,file.orderId!,'FILES_DELETED')
+   return {orderId:file.orderId!,purgedOrder:true}
+  }
+  await orderEvent(tx,shopId,file.orderId!,'FILE_DELETED')
+  return {orderId:file.orderId!,purgedOrder:false}
+ })
+}
+export async function purgeExpiredShopOrders(shopId:string){
+ const expired=await db.order.findMany({where:{shopId,filesPurgedAt:null,purgeAfter:{lte:new Date()}},take:50,select:{id:true}})
+ for(const row of expired)await purgeOrder(row.id,shopId)
+}
 export async function cleanup(take=250,sweep=false) {
  const now=new Date()
  const expired=await db.order.findMany({where:{filesPurgedAt:null,purgeAfter:{lte:now}},orderBy:{purgeAfter:'asc'},take,select:{id:true}})
