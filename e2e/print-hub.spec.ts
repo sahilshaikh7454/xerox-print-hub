@@ -90,6 +90,7 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   }
   await desk.setViewportSize({width:1440,height:1000})
   await mobile.goto('/'+slug)
+  await expect(mobile.getByRole('button',{name:'Send to shop'})).toBeInViewport({ratio:1})
   await expect(mobile.getByLabel('Name (optional)')).not.toHaveAttribute('required')
   await expect(mobile.getByLabel('Phone (optional)')).not.toHaveAttribute('required')
   expect(await mobile.locator('body').innerText()).not.toMatch(/Estimated total|Print settings|Print options|Paid|Unpaid/)
