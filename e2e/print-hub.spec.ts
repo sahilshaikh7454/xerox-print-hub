@@ -127,8 +127,9 @@ test('simple uploads, live inbox, private original files, removed workflows and 
   await expect(group.getByRole('button',{name:'Download',exact:true})).toHaveCount(3)
   await expect(group.getByRole('button',{name:'Preview'})).toHaveCount(0)
   await expect(group.getByRole('button',{name:'Clear files'})).toHaveCount(0)
-  await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(0).locator('strong')).toHaveText('1')
-  await expect(desk.getByRole('region',{name:'Inbox summary'}).locator('article').nth(1).locator('strong')).toHaveText('3')
+  await expect(desk.getByRole('region',{name:'Inbox summary'})).toHaveCount(0)
+  await expect(desk.locator('.inbox-heading .file-count')).toHaveText('1')
+  await expect(mobile.locator('.customer-shop')).toHaveCount(0)
   for(const width of [320,390,768,1440,1920]){
    await desk.setViewportSize({width,height:1000})
    expect(await desk.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(width)

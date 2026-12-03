@@ -881,10 +881,6 @@ h3 {
     .inbox-empty {
         padding: 40px
     }
-
-    .customer-width {
-        grid-template-columns: minmax(280px, .8fr) minmax(0, 1.7fr)
-    }
 }
 
 @media(max-width:1000px) {
@@ -1530,6 +1526,13 @@ input[type=file] {
     max-width: 440px;
     width: 100%;
     margin-inline: auto
+}
+
+.customer-width {
+    width: min(720px, 100%);
+    max-width: 720px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr)
 }
 
 .send-dock {

@@ -1,7 +1,7 @@
 'use client'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import Link from 'next/link'
-import {ArrowUpDown,Clock,Copy,Files,FolderOpen,HardDrive,Link2,Phone,QrCode,RefreshCw,Search,Smartphone,Store,UploadCloud,X} from 'lucide-react'
+import {ArrowUpDown,Clock,Copy,Files,FolderOpen,Link2,Phone,QrCode,RefreshCw,Search,Smartphone,Store,UploadCloud,X} from 'lucide-react'
 import {api} from '@/lib/api-client'
 import {FileList,formatBytes,type InboxItem} from './order-detail'
 function formatTimestamp(iso:string){
@@ -75,7 +75,6 @@ export function Queue({initial,hi,slug,name,initialAutoDelete=0,retentionHours=2
   }catch(e){setAutoDelete(prev);setError((e as Error).message)}finally{setSavingAuto(false)}
  }
  async function copy(){try{await navigator.clipboard.writeText(location.origin+'/'+slug);setNotice(t('Customer link copied.','ग्राहक लिंक कॉपी हो गया।'))}catch{setNotice(location.origin+'/'+slug)}}
- const fileCount=items.reduce((sum,item)=>sum+item.files.length,0),bytes=items.reduce((sum,item)=>sum+item.files.reduce((total,file)=>total+file.size,0),0)
  const visibleItems=useMemo(()=>{
   const q=search.trim().toLowerCase()
   const filtered=q?items.filter(item=>
@@ -108,11 +107,6 @@ export function Queue({initial,hi,slug,name,initialAutoDelete=0,retentionHours=2
    </div>
   </div>
   {notice&&<p className="inbox-notice" role="status">{notice}</p>}
- </section>
- <section className="inbox-overview" aria-label={t('Inbox summary','इनबॉक्स सारांश')}>
-  <article><span className="summary-icon violet"><FolderOpen size={20}/></span><div><small>{t('Uploads','अपलोड')}</small><strong>{items.length}</strong></div><span className="summary-note">{t('In your inbox','आपके इनबॉक्स में')}</span></article>
-  <article><span className="summary-icon blue"><Files size={20}/></span><div><small>{t('Files','फ़ाइलें')}</small><strong>{fileCount}</strong></div><span className="summary-note">{t('Ready to open','खोलने के लिए तैयार')}</span></article>
-  <article><span className="summary-icon teal"><HardDrive size={20}/></span><div><small>{t('File size','फ़ाइलों का आकार')}</small><strong>{bytes<1048576?(bytes/1024).toFixed(0)+' KB':(bytes/1048576).toFixed(1)+' MB'}</strong></div><span className="summary-note">{t('Files in this inbox','इस इनबॉक्स की फ़ाइलें')}</span></article>
  </section>
  <div className="inbox-heading">
   <div className="inbox-title-row">
